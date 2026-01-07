@@ -1,0 +1,364 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import CustomButton from "@/components/ui/CustomButton";
+import { useAlert } from "@/components/ui/AlertProvider";
+import AnimatedCheckbox from "@/components/ui/AnimatedCheckbox";
+import { ChevronDown, Eye, EyeOff } from "lucide-react";
+
+/* ---------------- types ---------------- */
+
+type Settings = {
+  id?: string;
+  system_email?: string;
+  email_app_password?: string;
+  smtp_host?: string;
+  smtp_port?: number;
+  smtp_secure?: boolean;
+  from_name?: string;
+  reply_to?: string | null;
+  provider?: "gmail" | "outlook" | "yahoo" | "zoho" | "custom";
+};
+
+const PROVIDER_OPTIONS: { value: Settings["provider"]; label: string }[] = [
+  { value: "gmail", label: "Gmail (Google App password)" },
+  { value: "outlook", label: "Outlook / Microsoft" },
+  { value: "yahoo", label: "Yahoo" },
+  { value: "zoho", label: "Zoho" },
+  { value: "custom", label: "Custom / Other" },
+];
+
+/* ---------------- helpers ---------------- */
+
+function formatPasswordForProvider(
+  provider: Settings["provider"],
+  raw: string
+) {
+  const cleaned = raw.replace(/\s+/g, "");
+  if (!cleaned) return "";
+
+  if (provider === "gmail") {
+    return (cleaned.match(/.{1,4}/g) ?? []).join(" ");
+  }
+
+  if (provider === "outlook" || provider === "yahoo" || provider === "zoho") {
+    if (cleaned.length >= 12 && cleaned.length <= 32) {
+      return (cleaned.match(/.{1,4}/g) ?? []).join(" ");
+    }
+    return cleaned;
+  }
+
+  return cleaned;
+}
+
+/* ---------------- UI bits ---------------- */
+
+function Input({
+  label,
+  value,
+  onChange,
+  type = "text",
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  type?: string;
+  placeholder?: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="block text-sm mb-2">{label}</label>
+      <input
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full rounded-full border py-3 px-6 text-2xl border-input-border bg-input-background outline-none"
+      />
+    </div>
+  );
+}
+
+function PasswordInput({
+  label,
+  value,
+  onChange,
+  provider,
+  showPassword,
+  setShowPassword,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  provider: Settings["provider"];
+  showPassword: boolean;
+  setShowPassword: (v: boolean) => void;
+}) {
+  function handlePaste(e: React.ClipboardEvent<HTMLInputElement>) {
+    const text = e.clipboardData.getData("text");
+    const formatted = formatPasswordForProvider(
+      provider,
+      text.replace(/\s+/g, "")
+    );
+    e.preventDefault();
+    onChange(formatted);
+  }
+
+  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const formatted = formatPasswordForProvider(
+      provider,
+      e.target.value.replace(/\s+/g, "")
+    );
+    onChange(formatted);
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <label className="block text-sm mb-2">{label}</label>
+
+      <div className="relative">
+        <input
+          onPaste={handlePaste}
+          onChange={handleChange}
+          value={value}
+          type={showPassword ? "text" : "password"}
+          placeholder={provider === "gmail" ? "aaaa bbbb cccc dddd" : ""}
+          className="w-full rounded-full border py-3 px-6 text-2xl border-input-border bg-input-background outline-none pr-12"
+        />
+
+        <button
+          type="button"
+          onClick={() => setShowPassword(!showPassword)}
+          className="absolute right-3 top-1/2 -translate-y-1/2 p-2 rounded-full hover:bg-gray-100"
+        >
+          {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+        </button>
+      </div>
+
+      <div className="text-xs text-muted-foreground">
+        App passwords are formatted automatically for readability.
+      </div>
+    </div>
+  );
+}
+
+function ProviderSelect({
+  value,
+  onChange,
+}: {
+  value: Settings["provider"];
+  onChange: (v: Settings["provider"]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const selected = PROVIDER_OPTIONS.find((o) => o.value === value);
+
+  return (
+    <div className="flex flex-col gap-1 relative">
+      <label className="block text-sm mb-2">Mail Provider</label>
+
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full rounded-full border py-3 px-6 text-2xl border-input-border bg-input-background
+                   flex items-center justify-between"
+      >
+        <span>{selected?.label}</span>
+        <ChevronDown className="opacity-60" />
+      </button>
+
+      {open && (
+        <div
+          className="absolute z-50 top-[calc(100%+8px)] left-0 w-full rounded-3xl
+                        border border-input-border bg-card-background shadow-xl overflow-hidden"
+        >
+          {PROVIDER_OPTIONS.map((o) => {
+            const active = o.value === value;
+            return (
+              <button
+                key={o.value}
+                onClick={() => {
+                  onChange(o.value);
+                  setOpen(false);
+                }}
+                className={`w-full text-left px-6 py-4 text-lg ${
+                  active
+                    ? "bg-foreground text-background"
+                    : "hover:bg-input-background"
+                }`}
+              >
+                {o.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------------- loader ---------------- */
+
+function SettingsSkeleton() {
+  return (
+    <div className="flex flex-col gap-4 max-w-xl animate-pulse">
+      {Array.from({ length: 7 }).map((_, i) => (
+        <div key={i} className="h-16 rounded-full bg-input-background" />
+      ))}
+      <div className="h-12 w-40 rounded-full bg-input-background mt-2" />
+    </div>
+  );
+}
+
+/* ---------------- main ---------------- */
+
+export default function SettingsClient() {
+  const showAlert = useAlert();
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
+  useEffect(() => {
+    loadSettings();
+  }, []);
+
+  async function loadSettings() {
+    try {
+      const res = await fetch("/api/admin/settings/get");
+      const json = await res.json();
+      if (!res.ok) throw new Error(json?.error);
+
+      const s: Settings = {
+        ...json.settings,
+        provider: json.settings?.provider ?? "gmail",
+      };
+
+      s.email_app_password = formatPasswordForProvider(
+        s.provider,
+        s.email_app_password ?? ""
+      );
+
+      setSettings(s);
+    } catch {
+      showAlert("Failed to load settings", "error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveSettings() {
+    if (!settings) return;
+    setSaving(true);
+
+    try {
+      await fetch("/api/admin/settings/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...settings,
+          email_app_password: (settings.email_app_password ?? "").replace(
+            /\s+/g,
+            ""
+          ),
+        }),
+      });
+
+      showAlert("Settings saved", "success");
+      loadSettings();
+    } catch {
+      showAlert("Failed to save settings", "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col p-1 md:p-3 flex-1 h-[-webkit-fill-available]">
+      {/* Title always visible */}
+      <div className="text-5xl md:text-7xl font-light py-1">Settings</div>
+
+      <div className="overflow-y-auto mt-2">
+        {loading ? (
+          <SettingsSkeleton />
+        ) : (
+          settings && (
+            <div className="flex flex-col gap-4 max-w-xl">
+              <ProviderSelect
+                value={settings.provider}
+                onChange={(p) => setSettings({ ...settings, provider: p })}
+              />
+
+              <Input
+                label="System Email"
+                value={settings.system_email ?? ""}
+                onChange={(v) => setSettings({ ...settings, system_email: v })}
+              />
+
+              <PasswordInput
+                label="Email App Password"
+                value={settings.email_app_password ?? ""}
+                onChange={(v) =>
+                  setSettings({ ...settings, email_app_password: v })
+                }
+                provider={settings.provider}
+                showPassword={showPassword}
+                setShowPassword={setShowPassword}
+              />
+
+              <Input
+                label="From Name"
+                value={settings.from_name ?? ""}
+                onChange={(v) => setSettings({ ...settings, from_name: v })}
+              />
+
+              <Input
+                label="Reply To"
+                value={settings.reply_to ?? ""}
+                onChange={(v) => setSettings({ ...settings, reply_to: v })}
+              />
+
+              <div className="grid md:grid-cols-2 gap-4">
+                <Input
+                  label="SMTP Host"
+                  value={settings.smtp_host ?? ""}
+                  onChange={(v) => setSettings({ ...settings, smtp_host: v })}
+                />
+
+                <Input
+                  label="SMTP Port"
+                  type="number"
+                  value={String(settings.smtp_port ?? 587)}
+                  onChange={(v) =>
+                    setSettings({ ...settings, smtp_port: Number(v) })
+                  }
+                />
+              </div>
+
+              <div className="flex items-center gap-3">
+                <AnimatedCheckbox
+                  checked={!!settings.smtp_secure}
+                  onChange={() =>
+                    setSettings({
+                      ...settings,
+                      smtp_secure: !settings.smtp_secure,
+                    })
+                  }
+                />
+                <span className="text-sm">Use secure SMTP (SSL)</span>
+              </div>
+
+              <CustomButton
+                disabled={saving}
+                onClick={saveSettings}
+                className="rounded-full w-fit px-6"
+              >
+                {saving ? "Saving…" : "Save settings"}
+              </CustomButton>
+            </div>
+          )
+        )}
+      </div>
+    </div>
+  );
+}

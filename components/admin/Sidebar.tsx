@@ -1,0 +1,160 @@
+"use client";
+
+import { usePathname, useRouter } from "next/navigation";
+import { Box, LogOut, Tags, Menu, X, Mailbox, Settings } from "lucide-react";
+import { createSupabaseClient } from "@/lib/supabase/client";
+import { motion, AnimatePresence } from "framer-motion";
+import { useState } from "react";
+
+const NAV_ITEMS = [
+  {
+    label: "Catalogue",
+    href: "/admin/inventory",
+    icon: <Box size={20} />,
+  },
+  {
+    label: "Tags",
+    href: "/admin/tags",
+    icon: <Tags size={20} />,
+  },
+  {
+    label: "Messages",
+    href: "/admin/messages",
+    icon: <Mailbox size={20} />,
+  },
+  {
+    label: "Settings",
+    href: "/admin/settings",
+    icon: <Settings size={20} />,
+  },
+];
+
+export default function Sidebar() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  async function handleLogout() {
+    const supabase = createSupabaseClient();
+    await supabase.auth.signOut();
+    router.replace("/admin");
+  }
+
+  return (
+    <>
+      {/* =======================
+          DESKTOP SIDEBAR (unchanged)
+         ======================= */}
+      <aside className="hidden lg:flex w-64 shrink-0 bg-card-background rounded-4xl flex-col p-3 gap-6">
+        <span className="text-xl font-semibold p-3 leading-none">
+          Gaur Marble
+          <br /> & Granite
+        </span>
+
+        <nav className="flex flex-col gap-1 flex-1">
+          {NAV_ITEMS.map((item) => {
+            const isActive = pathname.startsWith(item.href);
+
+            return (
+              <button
+                key={item.href}
+                onClick={() => router.push(item.href)}
+                className={`flex items-center rounded-full py-3 gap-3 text-xl px-6
+                  ${
+                    isActive
+                      ? "bg-black text-white font-medium"
+                      : "text-gray-700 hover:bg-gray-100"
+                  }
+                `}
+              >
+                {item.icon}
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <button
+          onClick={handleLogout}
+          className="flex items-center rounded-3xl p-6 gap-3 text-xl text-rose-600 bg-white hover:bg-rose-50"
+        >
+          <LogOut size={20} />
+          Logout
+        </button>
+      </aside>
+
+      {/* =======================
+          MOBILE TOP BAR
+         ======================= */}
+      <div className="lg:hidden h-15.5 z-500">
+        <aside
+          className={`lg:hidden relative w-full rounded-4xl p-3 top-0 z-50 bg-card-background transition-all ${
+            mobileOpen
+              ? "border border-badge-border"
+              : "border border-card-background"
+          }`}
+        >
+          {/* Top row */}
+          <div className="flex items-center justify-between">
+            <button
+              onClick={() => setMobileOpen((v) => !v)}
+              className="p-2 rounded-full hover:bg-gray-100"
+            >
+              {mobileOpen ? <X size={22} /> : <Menu size={22} />}
+            </button>
+
+            <span className="text-lg font-semibold leading-none text-center">
+              Gaur Marble & Granite
+            </span>
+
+            <button
+              onClick={handleLogout}
+              className="p-2 rounded-full text-rose-600 hover:bg-rose-50"
+            >
+              <LogOut size={20} />
+            </button>
+          </div>
+
+          {/* Expandable menu */}
+          <AnimatePresence>
+            {mobileOpen && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.25, ease: "easeOut" }}
+                className="overflow-hidden"
+              >
+                <div className="mt-4 border-t border-input-border pt-3 flex flex-col gap-2">
+                  {NAV_ITEMS.map((item) => {
+                    const isActive = pathname.startsWith(item.href);
+
+                    return (
+                      <button
+                        key={item.href}
+                        onClick={() => {
+                          router.push(item.href);
+                          setMobileOpen(false);
+                        }}
+                        className={`flex items-center gap-3 rounded-full px-4 py-3 text-lg
+                ${
+                  isActive
+                    ? "bg-black text-white font-medium"
+                    : "text-gray-700 hover:bg-gray-100"
+                }
+              `}
+                      >
+                        {item.icon}
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </aside>
+      </div>
+    </>
+  );
+}

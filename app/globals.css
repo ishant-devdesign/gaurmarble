@@ -1,26 +1,86 @@
 @import "tailwindcss";
 
+/* -----------------------------
+   Design Tokens (Global)
+----------------------------- */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Base surfaces */
+  --background: #f0f0f0;
+  --foreground: #000000;
+  --card-background: #ffffff;
+
+  /* Text */
+  --text-muted: #939393;
+
+  /* Inputs & badges */
+  --input-background: #f0f0f0;
+  --badge-background: #f9f9f9;
+  --input-stroke: #e0e0e0;
+  --badge-stroke: #e0e0e0;
+
+  --button-background: #f0f0f0;
+  --button-foreground: #000000;
+  --button-hover-background: #e0e0e0;
+
+  /* Brand / accents (future use) */
+  --accent: #bf8c00;
 }
 
+/* -----------------------------
+   Tailwind theme bridge
+----------------------------- */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card-background: var(--card-background);
+  --color-text-muted: var(--text-muted);
+  --color-input-background: var(--input-background);
+  --color-badge-background: var(--badge-background);
+  --color-input-border: var(--input-stroke);
+  --color-badge-border: var(--badge-stroke);
+  --color-button-background: var(--button-background);
+  --color-button-foreground: var(--button-foreground);
+  --color-button-hover-background: var(--button-hover-background);
+  --color-accent: var(--accent);
+
+  --font-sans: var(--font-archivo);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* -----------------------------
+   Base styles
+----------------------------- */
+* {
+  scroll-behavior: smooth;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-archivo), Arial, Helvetica, sans-serif;
+}
+
+/* ===== Black themed scrollbar (transparent track) ===== */
+
+/* Firefox */
+.scrollbar-black {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+}
+
+/* Webkit (Chrome, Edge, Safari) */
+.scrollbar-black::-webkit-scrollbar {
+  width: 8px;
+}
+
+.scrollbar-black::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar-black::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+}
+
+.scrollbar-black::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.6);
 }
