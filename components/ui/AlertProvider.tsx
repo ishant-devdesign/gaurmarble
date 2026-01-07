@@ -41,7 +41,7 @@ export function AlertProvider({ children }: { children: React.ReactNode }) {
         }
         description={alert.message}
         confirmText="OK"
-        cancelText={null}
+        cancelText={undefined}
         onConfirm={() => setAlert((a) => ({ ...a, open: false }))}
         onCancel={() => setAlert((a) => ({ ...a, open: false }))}
       />

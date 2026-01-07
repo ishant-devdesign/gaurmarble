@@ -8,8 +8,8 @@ import StepDetails from "@/components/admin/catalogue/StepDetails";
 import StepTags from "@/components/admin/catalogue/StepTags";
 import EntryPreview from "@/components/admin/catalogue/EntryPreview";
 import CustomButton from "@/components/ui/CustomButton";
+import type { TagGroup } from "@/components/admin/catalogue/StepTags";
 import { ChevronLeft } from "lucide-react";
-import { EntryCardSkeleton } from "@/components/admin/catalogue/EntryCardSkeleton";
 import { useAlert } from "@/components/ui/AlertProvider";
 import StepTagsSkeleton from "@/components/admin/catalogue/StepTagsSkeleton";
 
@@ -26,12 +26,6 @@ type EntryEditorState = {
   selectedTagIds: string[];
   status: "draft" | "published";
   isDirty: boolean;
-};
-
-type TagGroup = {
-  id: string;
-  icon: string;
-  tags: { id: string; name: string }[];
 };
 
 /* =========================
@@ -167,6 +161,8 @@ export default function EditEntryPage({
           .filter((t) => state.selectedTagIds.includes(t.id));
 
   async function handleSaveFromStep2() {
+    if (!state) return;
+
     try {
       setSavingStep2(true);
 
@@ -186,7 +182,6 @@ export default function EditEntryPage({
         tagIds: state.selectedTagIds,
       });
 
-      // ✅ Always publish
       await publishEntry(state.entryId);
 
       setStep(3);
@@ -198,10 +193,6 @@ export default function EditEntryPage({
     }
   }
 
-  /* -------------------------
-     New: handle tag created in child (StepTags)
-     - adds the created tag into parent tagGroups so preview can render immediately
-  ------------------------- */
   function handleCreateTag(groupId: string, tag: { id: string; name: string }) {
     setTagGroups((prev) =>
       prev.map((g) =>
@@ -210,9 +201,6 @@ export default function EditEntryPage({
           : { ...g, tags: [...g.tags, { id: tag.id, name: tag.name }] }
       )
     );
-
-    // Optional: if selectedTagIds already contains a temp id for this tag (rare),
-    // we could normalize it here. For now we assume the user clicks to select after creation.
   }
 
   return (

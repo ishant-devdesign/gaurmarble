@@ -10,9 +10,9 @@ import StepTags from "@/components/admin/catalogue/StepTags";
 import EntryPreview from "@/components/admin/catalogue/EntryPreview";
 import CustomButton from "@/components/ui/CustomButton";
 import { ChevronLeft } from "lucide-react";
-import { EntryCardSkeleton } from "@/components/admin/catalogue/EntryCardSkeleton";
 import { useAlert } from "@/components/ui/AlertProvider";
 import StepTagsSkeleton from "@/components/admin/catalogue/StepTagsSkeleton";
+import type { TagGroup } from "@/components/admin/catalogue/StepTags";
 
 /* =========================
    Types
@@ -27,12 +27,6 @@ type EntryDraftState = {
   selectedTagIds: string[];
   status: "draft" | "published" | null;
   isDirty: boolean;
-};
-
-type TagGroup = {
-  id: string;
-  icon: string;
-  tags: { id: string; name: string }[];
 };
 
 /* =========================

@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+
+# Block admin & internal routes
+Disallow: /admin
+Disallow: /api/admin
+
+# Allow public APIs if needed
+Allow: /api/contact
+Allow: /api/catalogue
+
+# Sitemap location
+Sitemap: https://gaur-marble.vercel.app/sitemap.xml

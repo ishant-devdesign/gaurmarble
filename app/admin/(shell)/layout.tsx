@@ -2,6 +2,13 @@
 import { requireAdmin } from "@/lib/supabase/auth";
 import ShellClient from "./ShellClient";
 
+export const metadata = {
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
+
 export default async function AdminShellLayout({
   children,
 }: {

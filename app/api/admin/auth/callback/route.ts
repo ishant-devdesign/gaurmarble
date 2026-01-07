@@ -27,12 +27,11 @@ export async function GET(req: Request) {
 
     if (token_hash) {
       // Magic link / token_hash flow (server-side verification)
-      // `type` is usually "email" for magic links but we pass it if present
-      const payload: Record<string, any> = { token_hash };
-      if (type) payload.type = type;
+      const { error } = await supabase.auth.verifyOtp({
+        type: "magiclink",
+        token_hash,
+      });
 
-      // verifyOtp will exchange the token and set the session cookie server-side
-      const { error } = await supabase.auth.verifyOtp(payload);
       if (error) {
         console.error("Auth callback (token_hash) error:", error.message);
         return NextResponse.redirect(new URL("/admin", req.url));

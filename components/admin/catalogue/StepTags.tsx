@@ -4,15 +4,13 @@ import { use, useEffect, useRef, useState } from "react";
 import { Check, Plus, X } from "lucide-react";
 import { getTagGroupIcon } from "@/lib/constants/icons";
 import { useAlert } from "@/components/ui/AlertProvider";
-import { s } from "framer-motion/client";
 
-/* --- types (same shape you used) --- */
 type Tag = {
   id: string;
   name: string;
 };
 
-type TagGroup = {
+export type TagGroup = {
   id: string;
   name: string;
   icon: string;
@@ -20,13 +18,9 @@ type TagGroup = {
 };
 
 type StepTagsProps = {
-  groups: TagGroup[]; // incoming groups from parent
+  groups: TagGroup[];
   selectedTagIds: string[];
   onToggleTag: (tagId: string) => void;
-  /**
-   * Optional: parent can receive created tag events (groupId, tag)
-   * If parent doesn't provide this, component still updates locally.
-   */
   onCreateTag?: (groupId: string, tag: Tag) => void;
 };
 
