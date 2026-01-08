@@ -6,14 +6,14 @@ export const metadata: Metadata = {
     process.env.NEXT_PUBLIC_SITE_URL || "https://gaur-marble.vercel.app"
   ),
   title: "Gaur Marble & Granite",
-  description: "Premium marble and granite catalogue",
+  description: "Quality Stone for Every Space.",
   applicationName: "Gaur Marble & Granite",
   keywords: ["marble", "granite", "mixtures", "stone catalogue", "Gaur Marble"],
   authors: [{ name: "Gaur Marble" }],
   // Open Graph
   openGraph: {
     title: "Gaur Marble & Granite",
-    description: "Premium marble and granite catalogue",
+    description: "Quality Stone for Every Space.",
     url: "https://gaurmarble.com",
     siteName: "Gaur Marble",
     images: [
@@ -21,7 +21,7 @@ export const metadata: Metadata = {
         url: "/og-image.jpg", // generate & place in public/
         width: 1200,
         height: 630,
-        alt: "Gaur Marble - premium stone",
+        alt: "Gaur Marble",
       },
     ],
     type: "website",
@@ -30,7 +30,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Gaur Marble & Granite",
-    description: "Premium marble and granite catalogue",
+    description: "Quality Stone for Every Space.",
     images: ["/og-image.jpg"],
   },
   // icons & manifest
