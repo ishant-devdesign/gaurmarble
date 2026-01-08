@@ -124,7 +124,7 @@ export default function AdminAuthPage() {
   return (
     <div className="h-screen bg-background flex items-center justify-center p-3 font-sans w-full gap-3">
       {/* LEFT */}
-      <div className="p-6 md:p-10 flex flex-col justify-between w-full flex-1 rounded-3xl bg-card-background h-full">
+      <div className="p-6 md:p-10 flex flex-col justify-between w-full flex-1 rounded-4xl bg-card-background h-full">
         <div className="flex flex-col gap-8 justify-between h-full">
           <div className="flex flex-col gap-8">
             <a

@@ -42,7 +42,7 @@ export default function HomeLegacy() {
         </p>
         <CustomButton
           className="self-end"
-          onClick={() => (window.location.href = "/catalogue")}
+          onClick={() => (window.location.href = "/legacy")}
         >
           Read our Story
         </CustomButton>

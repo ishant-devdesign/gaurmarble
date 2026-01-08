@@ -160,7 +160,7 @@ function ProviderSelect({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full rounded-full border py-3 px-6 text-2xl border-input-border bg-input-background
+        className="w-full rounded-full border py-3 text-left px-6 text-2xl border-input-border bg-input-background
                    flex items-center justify-between"
       >
         <span>{selected?.label}</span>
