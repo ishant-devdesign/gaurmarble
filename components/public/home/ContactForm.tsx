@@ -60,7 +60,7 @@ export default function ContactForm() {
       </div>
 
       <input
-        className="w-full rounded-full border py-3 px-6 text-2xl border-input-border bg-input-background outline-none"
+        className="w-full rounded-full border py-3 px-6 md:text-2xl border-input-border bg-input-background outline-none"
         placeholder="Your name"
         value={name}
         onChange={(e) => setName(e.target.value)}
@@ -68,14 +68,14 @@ export default function ContactForm() {
 
       <input
         type="email"
-        className="w-full rounded-full border py-3 px-6 text-2xl border-input-border bg-input-background outline-none"
+        className="w-full rounded-full border py-3 px-6 md:text-2xl border-input-border bg-input-background outline-none"
         placeholder="Email address"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
       />
 
       <input
-        className="w-full rounded-full border py-3 px-6 text-2xl border-input-border bg-input-background outline-none"
+        className="w-full rounded-full border py-3 px-6 md:text-2xl border-input-border bg-input-background outline-none"
         placeholder="Phone (optional)"
         value={phone}
         onChange={(e) => setPhone(e.target.value)}
@@ -83,7 +83,7 @@ export default function ContactForm() {
 
       <textarea
         rows={4}
-        className="w-full rounded-4xl border py-3 px-6 text-2xl border-input-border bg-input-background outline-none resize-y min-h-14.5"
+        className="w-full rounded-4xl border py-3 px-6 md:text-2xl border-input-border bg-input-background outline-none resize-y min-h-14.5"
         placeholder="Your message"
         value={message}
         onChange={(e) => setMessage(e.target.value)}
@@ -91,7 +91,7 @@ export default function ContactForm() {
 
       <CustomButton
         disabled={status === "loading"}
-        className="rounded-full bg-foreground px-6 py-3 text-lg transition disabled:opacity-50"
+        className="rounded-full bg-foreground text-lg transition disabled:opacity-50"
       >
         {status === "loading" ? "Sending..." : "Send message"}
       </CustomButton>

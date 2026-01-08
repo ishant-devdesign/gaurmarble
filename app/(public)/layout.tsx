@@ -1,4 +1,5 @@
 import Footer from "@/components/ui/Footer";
+import ScrollToTop from "@/components/ui/ScrollToTop";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -61,6 +62,7 @@ export default function PublicLayout({
       <div className="flex flex-col p-3 gap-3">
         {children}
         <Footer />
+        <ScrollToTop />
       </div>
     </html>
   );
