@@ -1,3 +1,5 @@
+"use client";
+
 import CustomButton from "../../ui/CustomButton";
 
 export default function HomeHero() {
@@ -25,7 +27,12 @@ export default function HomeHero() {
               bridging the gap between raw geological power and refined
               architectural elegance.
             </div>
-            <CustomButton className="self-end">Explore Catalogue</CustomButton>
+            <CustomButton
+              className="self-end"
+              onClick={() => (window.location.href = "/catalogue")}
+            >
+              Explore Catalogue
+            </CustomButton>
           </div>
         </div>
         <div

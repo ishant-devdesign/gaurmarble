@@ -2,7 +2,7 @@
 
 export default function HomeMethodology() {
   return (
-    <section className="flex flex-col items-center w-full gap-6 py-12">
+    <section className="flex flex-col items-center w-full gap-6 pt-12 pb-3">
       <div className="flex flex-col w-full items-center">
         <h2 className="text-md md:text-xl font-bold text-accent">
           Methodology

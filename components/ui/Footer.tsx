@@ -8,8 +8,8 @@ export default function Footer() {
           </h2>
         </div>
 
-        <div className="text-xl md:text-4xl lg:text-6xl text-black flex flex-col font-thin justify-between gap-6">
-          <div>
+        <div className="text-xl md:text-3xl lg:text-4xl xl:text-5xl text-black flex flex-col font-thin justify-between gap-6 w-full">
+          <div className="w-full">
             <p>marble_gaur@gmail.com</p>
             <p>+91 98101 52115</p>
           </div>
