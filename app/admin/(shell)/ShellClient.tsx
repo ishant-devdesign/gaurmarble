@@ -52,8 +52,7 @@ export default function ShellClient({
   return (
     <div className="flex flex-col lg:flex-row h-screen w-full overflow-hidden bg-background text-foreground p-3 gap-3">
       <Sidebar />
-
-      <main className="flex-1 bg-card-background rounded-4xl flex flex-col p-3 h-[calc(100vh-200px)] md:h-full">
+      <main className="flex-1 bg-card-background rounded-4xl flex flex-col p-3 h-[calc(100vh-200px)] lg:h-full">
         {children}
       </main>
     </div>

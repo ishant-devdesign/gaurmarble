@@ -130,7 +130,7 @@ export default function StepDetails({
               readOnly={serialReadOnly}
               onChange={(e) => onChangeSerial(e.target.value)}
               placeholder="8817-ST-2131"
-              className="bg-transparent outline-none flex-1"
+              className="bg-transparent outline-none flex-1 w-full"
             />
 
             {!serialReadOnly && (

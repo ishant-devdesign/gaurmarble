@@ -20,6 +20,9 @@ import { useAlert } from "@/components/ui/AlertProvider";
 import Tooltip from "@/components/ui/Tooltip";
 import AnimatedCheckbox from "@/components/ui/AnimatedCheckbox";
 import { MessageRowSkeleton } from "@/components/admin/messages/MessageRowSkeleton";
+import Scrollbar from "@/components/ui/Scrollbar";
+import { createSupabaseClient } from "@/lib/supabase/client";
+import { useNow } from "@/components/hooks/useNow";
 
 type Message = {
   id: string;
@@ -49,6 +52,8 @@ export default function MessagesClient() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement | null>(null);
+  const didInitialFetchRef = useRef(false);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   // paging cursor
   const lastCursorRef = useRef<{ created_at: string; id: string } | null>(null);
@@ -102,6 +107,47 @@ export default function MessagesClient() {
 
   const [isMobile, setIsMobile] = useState(false);
 
+  function matchesCurrentView(m: Message) {
+    if (view === "inbox")
+      return m.deleted_at == null && m.status !== "archived";
+    if (view === "unread") return m.status === "new" && m.deleted_at == null;
+    if (view === "archived")
+      return m.status === "archived" && m.deleted_at == null;
+    if (view === "bin") return m.deleted_at != null;
+    return true;
+  }
+
+  function handleRealtimeEvent(payload: any) {
+    if (!didInitialFetchRef.current) return;
+
+    const { eventType, new: newRow, old } = payload;
+
+    setMessages((prev) => {
+      if (eventType === "INSERT") {
+        if (!matchesCurrentView(newRow)) return prev;
+
+        // avoid duplicates
+        if (prev.some((m) => m.id === newRow.id)) return prev;
+
+        return [newRow, ...prev];
+      }
+
+      if (eventType === "UPDATE") {
+        return prev
+          .map((m) => (m.id === newRow.id ? { ...m, ...newRow } : m))
+          .filter(matchesCurrentView);
+      }
+
+      if (eventType === "DELETE") {
+        return prev.filter((m) => m.id !== old.id);
+      }
+
+      return prev;
+    });
+
+    // unread count sync (same as before)
+  }
+
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
@@ -120,29 +166,56 @@ export default function MessagesClient() {
     return () => window.removeEventListener("resize", handler);
   }, []);
 
+  useEffect(() => {
+    const supabase = createSupabaseClient();
+
+    const channel = supabase
+      .channel("contact_messages_realtime")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "contact_messages",
+        },
+        (payload) => {
+          handleRealtimeEvent(payload);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
   // reset and fetch on view/search change
   useEffect(() => {
     resetAndFetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, search]);
 
-  useEffect(() => {
-    function onFocus() {
-      resetAndFetch();
-    }
-
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, []);
-
   function resetAndFetch() {
+    didInitialFetchRef.current = false;
     setMessages([]);
     lastCursorRef.current = null;
     setHasMore(false);
-    setSelectedId(null);
     setSelectedIds({});
     fetchPage(true);
   }
+
+  useEffect(() => {
+    if (!selectedId) return;
+
+    const stillExists = messages.some(
+      (m) => m.id === selectedId && matchesCurrentView(m)
+    );
+
+    if (!stillExists) {
+      setSelectedId(null);
+      document.body.style.overflow = "";
+    }
+  }, [messages, view, selectedId]);
 
   async function fetchPage(isInitial = false) {
     if (loading) return;
@@ -169,9 +242,19 @@ export default function MessagesClient() {
       const newEntries: Message[] = json.entries ?? [];
       setUnreadCount(json.unreadCount ?? 0);
 
-      setMessages((prev) =>
-        isInitial ? newEntries : [...prev, ...newEntries]
-      );
+      setMessages((prev) => {
+        if (isInitial) {
+          didInitialFetchRef.current = true;
+
+          // Merge, don’t replace
+          const map = new Map<string, Message>();
+          [...newEntries, ...prev].forEach((m) => map.set(m.id, m));
+          return Array.from(map.values());
+        }
+
+        return [...prev, ...newEntries];
+      });
+
       setHasMore(json.hasMore ?? false);
 
       if (newEntries.length > 0) {
@@ -185,6 +268,33 @@ export default function MessagesClient() {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (!hasMore) return;
+
+    const el = loadMoreRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const first = entries[0];
+        if (first.isIntersecting && !loading) {
+          fetchPage(false);
+        }
+      },
+      {
+        root: null, // viewport
+        rootMargin: "200px", // preload before hitting bottom
+        threshold: 0,
+      }
+    );
+
+    observer.observe(el);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [hasMore, loading, view, search]);
 
   // selection helpers
   const allSelectedCount = useMemo(
@@ -238,6 +348,24 @@ export default function MessagesClient() {
       } catch (err) {
         console.error(err);
       }
+    }
+  }
+
+  function TimeAgo({ iso }: { iso?: string }) {
+    const now = useNow(1000);
+
+    if (!iso) return null;
+
+    try {
+      return (
+        <span>
+          {formatDistanceToNowStrict(parseISO(iso), {
+            addSuffix: true,
+          })}
+        </span>
+      );
+    } catch {
+      return <span>{iso}</span>;
     }
   }
 
@@ -476,16 +604,6 @@ export default function MessagesClient() {
     }
   }
 
-  // helper for rendering timestamp
-  function timeLabel(iso?: string) {
-    if (!iso) return "";
-    try {
-      return formatDistanceToNowStrict(parseISO(iso), { addSuffix: true });
-    } catch {
-      return iso;
-    }
-  }
-
   /* ----------------------
      Render helpers
      ---------------------- */
@@ -559,7 +677,7 @@ export default function MessagesClient() {
           <h3 className="text-2xl font-medium">{m.name || "Name"}</h3>
 
           <div className="text-sm text-muted-foreground mt-1">
-            {timeLabel(m.created_at)}
+            <TimeAgo iso={m.created_at} />
           </div>
 
           <div className="flex flex-wrap gap-2 mt-3">
@@ -862,7 +980,7 @@ export default function MessagesClient() {
                 )}
               </div>
 
-              <div className="h-full overflow-y-auto">
+              <Scrollbar className="h-full overflow-y-auto">
                 {/* Initial loading skeleton */}
                 {loading && messages.length === 0 && (
                   <div className="flex flex-col gap-2 p-2">
@@ -894,7 +1012,7 @@ export default function MessagesClient() {
                   return (
                     <div
                       key={m.id}
-                      className={`group relative flex gap-3 items-center p-3 cursor-pointer overflow-hidden shrink-0 ${
+                      className={`group relative flex gap-3 items-center p-3 w-full cursor-pointer overflow-hidden shrink-0 ${
                         isActive ? "bg-input-background" : "hover:bg-gray-50"
                       }`}
                       onClick={() => openMessage(m.id)}
@@ -908,23 +1026,28 @@ export default function MessagesClient() {
                       </div>
 
                       {/* Sender / meta */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex justify-between items-start gap-2">
-                          <div className="truncate flex items-center">
+                      <div className="flex-1 flex min-w-0 w-full">
+                        <div className="flex justify-between items-start gap-2 w-full">
+                          <div className="truncate flex items-center w-full">
                             {/* Unread indicator dot */}
 
-                            <div>
-                              <div
-                                className={`flex text-black items-center truncate ${
-                                  m.status === "new"
-                                    ? "font-bold"
-                                    : "font-medium"
-                                }`}
-                              >
-                                {m.status === "new" && (
-                                  <span className="flex w-2 h-2 rounded-full bg-accent mr-2" />
-                                )}
-                                {m.name}
+                            <div className="w-full">
+                              <div className="w-full justify-between flex">
+                                <div
+                                  className={`flex text-black items-center truncate ${
+                                    m.status === "new"
+                                      ? "font-bold"
+                                      : "font-medium"
+                                  }`}
+                                >
+                                  {m.status === "new" && (
+                                    <span className="flex w-2 h-2 rounded-full bg-accent mr-2" />
+                                  )}
+                                  {m.name}
+                                </div>
+                                <div className="text-xs text-muted-foreground whitespace-nowrap">
+                                  <TimeAgo iso={m.created_at} />
+                                </div>
                               </div>
                               <div
                                 className={`text-xs text-muted-foreground truncate ${
@@ -937,10 +1060,6 @@ export default function MessagesClient() {
                                 {m.phone ? ` • ${m.phone}` : ""}
                               </div>
                             </div>
-                          </div>
-
-                          <div className="text-xs text-muted-foreground whitespace-nowrap">
-                            {timeLabel(m.created_at)}
                           </div>
                         </div>
                         {/* NOTE: per your request we removed the message body snippet from left list */}
@@ -1044,18 +1163,6 @@ export default function MessagesClient() {
                   );
                 })}
 
-                {/* Load more */}
-                {hasMore && (
-                  <div className="text-center mt-3">
-                    <button
-                      onClick={() => fetchPage(false)}
-                      className="px-6 py-2 rounded-full border"
-                    >
-                      Load more
-                    </button>
-                  </div>
-                )}
-
                 {loading && messages.length > 0 && (
                   <div className="flex flex-col gap-2 mt-2">
                     {Array.from({ length: 3 }).map((_, i) => (
@@ -1063,14 +1170,28 @@ export default function MessagesClient() {
                     ))}
                   </div>
                 )}
-              </div>
+
+                {/* Infinite scroll sentinel */}
+                {hasMore && (
+                  <div
+                    ref={loadMoreRef}
+                    className="h-10 w-full flex items-center justify-center"
+                  >
+                    {loading && (
+                      <span className="text-xs text-muted-foreground">
+                        Loading more…
+                      </span>
+                    )}
+                  </div>
+                )}
+              </Scrollbar>
             </div>
           </div>
         </div>
 
         {/* RIGHT: detail pane */}
         {!isMobile && (
-          <div className="hidden md:flex flex-col flex-1 border border-badge-border rounded-2xl p-6 bg-white h-full w-full">
+          <Scrollbar className="hidden md:flex flex-col flex-1 border border-badge-border rounded-2xl p-6 bg-white h-full w-full overflow-y-auto">
             {!selectedId && (
               <div className="h-full w-full flex text-2xl flex-col text-center justify-center items-center gap-12 p-12">
                 <img src="/no-detail.svg" className="max-h-48 h-full" />
@@ -1090,7 +1211,7 @@ export default function MessagesClient() {
 
                 return renderMessageDetail(m);
               })()}
-          </div>
+          </Scrollbar>
         )}
 
         {/* 📱 Mobile bottom sheet */}
