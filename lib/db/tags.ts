@@ -2,13 +2,6 @@
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-/**
- * Fetch all tag groups with their tags
- * Used by:
- * - admin tag management
- * - create/edit entry UI
- * - public catalogue filters
- */
 export async function getAllTagGroupsWithTags() {
   const supabase = await createSupabaseServerClient();
 
@@ -37,10 +30,6 @@ export async function getAllTagGroupsWithTags() {
   return data;
 }
 
-/**
- * Fetch tag IDs attached to a specific entry
- * Used for edit flow (preselect tags)
- */
 export async function getTagIdsForEntry(entryId: string) {
   const supabase = await createSupabaseServerClient();
 
@@ -56,12 +45,6 @@ export async function getTagIdsForEntry(entryId: string) {
   return data.map((row) => row.tag_id);
 }
 
-/**
- * Replace all tags for an entry
- * (delete old → insert new)
- *
- * Used when saving entry tags
- */
 export async function replaceEntryTags(entryId: string, tagIds: string[]) {
   const supabase = await createSupabaseServerClient();
 
@@ -90,4 +73,17 @@ export async function replaceEntryTags(entryId: string, tagIds: string[]) {
       throw insertError;
     }
   }
+}
+
+export async function getTagIdsBySlugs(slugs: string[]) {
+  const supabase = await createSupabaseServerClient();
+
+  const { data, error } = await supabase
+    .from("tags")
+    .select("id, slug")
+    .in("slug", slugs);
+
+  if (error) throw error;
+
+  return data.map((t) => t.id);
 }

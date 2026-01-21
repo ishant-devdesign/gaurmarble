@@ -725,16 +725,18 @@ export default function MessagesClient() {
                   {
                     key: "unread",
                     label: (
-                      <>
+                      <div className="flex justify-center items-center">
                         Unread
                         {unreadCount > 0 && (
                           <span
-                            className={`ml-1 invert inline-flex items-center justify-center bg-foreground text-background px-2 py-0.5 rounded-full text-xs`}
-                          >
-                            {unreadCount}
-                          </span>
+                            className={`ml-2 rounded-full w-2 h-2 ${
+                              view === "unread"
+                                ? "bg-background "
+                                : "bg-foreground"
+                            }`}
+                          ></span>
                         )}
-                      </>
+                      </div>
                     ),
                   },
                   { key: "archived", label: "Archived" },

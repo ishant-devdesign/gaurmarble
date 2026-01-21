@@ -1,11 +1,9 @@
-// lib/db/catalogue.ts
-
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-/**
- * Create a new catalogue entry in DRAFT state
- * Used when admin starts "Add new entry"
- */
+/* ======================================================
+   CREATE / UPDATE (unchanged)
+====================================================== */
+
 export async function createDraftEntry(input: {
   serialNumber: string;
   name: string;
@@ -24,17 +22,10 @@ export async function createDraftEntry(input: {
     .select("*")
     .single();
 
-  if (error) {
-    throw error;
-  }
-
+  if (error) throw error;
   return data;
 }
 
-/**
- * Update basic details of an entry (name, serial, description)
- * Used in edit flow step 1
- */
 export async function updateEntryDetails(
   entryId: string,
   input: {
@@ -57,17 +48,10 @@ export async function updateEntryDetails(
     .select("*")
     .single();
 
-  if (error) {
-    throw error;
-  }
-
+  if (error) throw error;
   return data;
 }
 
-/**
- * Fetch a single entry by ID
- * Used for edit screen + admin preview
- */
 export async function getEntryById(entryId: string) {
   const supabase = await createSupabaseServerClient();
 
@@ -77,32 +61,60 @@ export async function getEntryById(entryId: string) {
     .eq("id", entryId)
     .single();
 
-  if (error) {
-    throw error;
-  }
-
+  if (error) throw error;
   return data;
 }
 
-/**
- * Fetch all PUBLISHED entries
- * Used by public catalogue page (non-paginated)
- */
-export async function getPublishedEntries() {
+/* ======================================================
+   COUNT (used by public catalogue)
+====================================================== */
+
+export async function getPublishedEntriesCount(input: {
+  q?: string;
+  mode?: "serial" | "all";
+  tagIds?: string[];
+}) {
   const supabase = await createSupabaseServerClient();
 
-  const { data, error } = await supabase
+  let query = supabase
     .from("catalogue_entries")
-    .select("*")
-    .eq("status", "published")
-    .order("updated_at", { ascending: false });
+    .select(
+      `
+      id,
+      entry_tags ( tag_id )
+    `,
+      { count: "exact" }
+    )
+    .eq("status", "published");
 
-  if (error) {
-    throw error;
+  if (input.q) {
+    if (input.mode === "serial") {
+      query = query.ilike("serial_number", `%${input.q}%`);
+    } else {
+      query = query.or(
+        `serial_number.ilike.%${input.q}%,name.ilike.%${input.q}%,description.ilike.%${input.q}%`
+      );
+    }
   }
 
-  return data;
+  const { data, error } = await query;
+  if (error) throw error;
+
+  let rows = data ?? [];
+
+  if (input.tagIds?.length) {
+    rows = rows.filter((row: any) => {
+      const ids = row.entry_tags?.map((t: any) => t.tag_id) ?? [];
+      return input.tagIds!.every((id) => ids.includes(id));
+    });
+  }
+
+  return rows.length;
 }
+
+/* ======================================================
+   OFFSET PAGINATION (FINAL, CORRECT)
+====================================================== */
 
 export async function getPublishedEntriesPaginated(input: {
   limit: number;
@@ -111,13 +123,8 @@ export async function getPublishedEntriesPaginated(input: {
   mode?: "serial" | "all";
   tagIds?: string[];
 }) {
-  const { limit, offset, q, mode, tagIds } = input;
-
   const supabase = await createSupabaseServerClient();
 
-  /* ---------------------------------------
-     1. Base query (NO tag filtering here)
-  ---------------------------------------- */
   let query = supabase
     .from("catalogue_entries")
     .select(
@@ -144,45 +151,32 @@ export async function getPublishedEntriesPaginated(input: {
     .eq("status", "published")
     .order("updated_at", { ascending: false });
 
-  /* ---------------------------------------
-     2. Search (same as admin)
-  ---------------------------------------- */
-  if (q) {
-    if (mode === "serial") {
-      query = query.ilike("serial_number", `%${q}%`);
+  if (input.q) {
+    if (input.mode === "serial") {
+      query = query.ilike("serial_number", `%${input.q}%`);
     } else {
       query = query.or(
-        `serial_number.ilike.%${q}%,name.ilike.%${q}%,description.ilike.%${q}%`
+        `serial_number.ilike.%${input.q}%,name.ilike.%${input.q}%,description.ilike.%${input.q}%`
       );
     }
   }
 
-  /* ---------------------------------------
-     3. Execute query
-  ---------------------------------------- */
   const { data, error } = await query;
   if (error) throw error;
 
   let entries = data ?? [];
 
-  /* ---------------------------------------
-     4. Tag AND-filter (EXACT admin logic)
-  ---------------------------------------- */
-  if (tagIds && tagIds.length > 0) {
+  // AND-tag filter (same as admin)
+  if (input.tagIds?.length) {
     entries = entries.filter((entry: any) => {
-      const entryTagIds = entry.entry_tags?.map((et: any) => et.tag_id) ?? [];
-      return tagIds.every((id) => entryTagIds.includes(id));
+      const ids = entry.entry_tags?.map((t: any) => t.tag_id) ?? [];
+      return input.tagIds!.every((id) => ids.includes(id));
     });
   }
 
-  /* ---------------------------------------
-     5. Pagination AFTER filtering
-  ---------------------------------------- */
-  const sliced = entries.slice(offset, offset + limit);
+  // OFFSET SLICE (this is the key fix)
+  const sliced = entries.slice(input.offset, input.offset + input.limit);
 
-  /* ---------------------------------------
-     6. Normalize (same shape as admin)
-  ---------------------------------------- */
   return sliced.map((entry: any) => ({
     id: entry.id,
     serial_number: entry.serial_number,

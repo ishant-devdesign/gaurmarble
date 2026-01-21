@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { getPublishedEntriesPaginated } from "@/lib/db/catalogue";
+import {
+  getPublishedEntriesPaginated,
+  getPublishedEntriesCount,
+} from "@/lib/db/catalogue";
+import { getTagIdsBySlugs } from "@/lib/db/tags";
 
 export async function GET(req: Request) {
   try {
@@ -9,7 +13,11 @@ export async function GET(req: Request) {
     const offset = Number(searchParams.get("offset")) || 0;
     const q = searchParams.get("q") || undefined;
     const mode = (searchParams.get("mode") as "serial" | "all") || undefined;
-    const tagIds = searchParams.get("tagIds")?.split(",");
+
+    const tagSlugs = searchParams.get("tags")?.split(",");
+    const tagIds = tagSlugs ? await getTagIdsBySlugs(tagSlugs) : undefined;
+
+    const total = await getPublishedEntriesCount({ q, mode, tagIds });
 
     const entries = await getPublishedEntriesPaginated({
       limit,
@@ -21,11 +29,10 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       entries,
-      hasMore: entries.length === limit,
+      total,
     });
-  } catch (error) {
-    console.error("Public catalogue fetch failed", error);
-
+  } catch (e) {
+    console.error("Catalogue fetch failed", e);
     return NextResponse.json(
       { error: "Failed to load catalogue" },
       { status: 500 }

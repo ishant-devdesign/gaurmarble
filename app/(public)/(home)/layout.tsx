@@ -1,4 +1,5 @@
-import HomeHeader from "@/components/ui/HomeHeader";
+import Header from "@/components/ui/Header";
+import HomeHeader from "@/components/ui/Header";
 
 export default function HomeLayout({
   children,
@@ -7,7 +8,7 @@ export default function HomeLayout({
 }) {
   return (
     <>
-      <HomeHeader />
+      <Header variant="home" />
       {children}
     </>
   );

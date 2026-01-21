@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
@@ -112,8 +112,12 @@ export default function NewEntryPage() {
 
   const [showBackDialog, setShowBackDialog] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
+  const serialValidationTimeoutRef = useRef<number | null>(null);
+  const [serialChecking, setSerialChecking] = useState(false);
+
   const [savingStep2, setSavingStep2] = useState(false);
   const [isSerialValid, setIsSerialValid] = useState(false);
+  const [isSerialFormatValid, setIsSerialFormatValid] = useState(true);
 
   const [state, setState] = useState<EntryDraftState>({
     entryId: null,
@@ -126,6 +130,78 @@ export default function NewEntryPage() {
     status: null,
     isDirty: false,
   });
+
+  const SERIAL_FORMAT_REGEX = /^[A-Z0-9-]+$/;
+
+  /* =========================
+     Debounced serial validation (1s) + instant format validation
+     - Sends UPPERCASE serial to API
+     - Ensures that the response is applied only if the serial hasn't changed
+  ========================= */
+  useEffect(() => {
+    // clear any existing debounce
+    if (serialValidationTimeoutRef.current) {
+      clearTimeout(serialValidationTimeoutRef.current);
+    }
+
+    const raw = state.serialNumber.trim();
+
+    // empty = reset everything
+    if (!raw) {
+      setIsSerialFormatValid(true);
+      setIsSerialValid(false);
+      setSerialChecking(false);
+      return;
+    }
+
+    // instant format validation (only allow A-Z, 0-9, hyphen)
+    if (!SERIAL_FORMAT_REGEX.test(raw)) {
+      setIsSerialFormatValid(false);
+      setIsSerialValid(false);
+      setSerialChecking(false);
+      return;
+    }
+
+    setIsSerialFormatValid(true);
+
+    const serialToValidate = raw.toUpperCase();
+
+    serialValidationTimeoutRef.current = window.setTimeout(async () => {
+      setSerialChecking(true);
+
+      try {
+        const res = await fetch("/api/admin/catalogue/check-serial", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ serial: serialToValidate }),
+        });
+
+        if (!res.ok) throw new Error("Check failed");
+
+        const data = await res.json();
+
+        // only apply if serial still matches
+        if (state.serialNumber.trim().toUpperCase() === serialToValidate) {
+          setIsSerialValid(!data.exists);
+        }
+      } catch (e) {
+        console.error(e);
+        if (state.serialNumber.trim().toUpperCase() === serialToValidate) {
+          setIsSerialValid(false);
+        }
+      } finally {
+        if (state.serialNumber.trim().toUpperCase() === serialToValidate) {
+          setSerialChecking(false);
+        }
+      }
+    }, 1000);
+
+    return () => {
+      if (serialValidationTimeoutRef.current) {
+        clearTimeout(serialValidationTimeoutRef.current);
+      }
+    };
+  }, [state.serialNumber]);
 
   /* =========================
      Load tags (Step 2 only)
@@ -155,9 +231,10 @@ export default function NewEntryPage() {
   ========================= */
   const isStep1Valid =
     state.serialNumber.trim() &&
+    isSerialFormatValid &&
+    isSerialValid &&
     state.name.trim() &&
-    state.imageUrl &&
-    isSerialValid;
+    state.imageUrl;
 
   /* =========================
      Resolve preview tags
@@ -227,7 +304,7 @@ export default function NewEntryPage() {
       )
     );
 
-    // Optional: if you want auto-select on creation:
+    // Optional: auto-select on creation
     // setState(p => ({ ...p, selectedTagIds: [...p.selectedTagIds, tag.id] }));
   }
 
@@ -247,6 +324,8 @@ export default function NewEntryPage() {
                 description={state.description}
                 imageUrl={state.imageUrl}
                 serialValid={isSerialValid}
+                serialChecking={serialChecking}
+                serialFormatValid={isSerialFormatValid}
                 onChangeSerial={(v) =>
                   setState((p) => ({ ...p, serialNumber: v, isDirty: true }))
                 }
@@ -264,7 +343,6 @@ export default function NewEntryPage() {
                     isDirty: true,
                   }))
                 }
-                onSerialValidated={setIsSerialValid}
               />
 
               <div className="flex justify-between">

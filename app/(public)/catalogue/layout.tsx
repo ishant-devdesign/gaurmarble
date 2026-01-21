@@ -1,4 +1,4 @@
-import CatalogueHeader from "@/components/ui/CatalogueHeader";
+import Header from "@/components/ui/Header";
 
 export default function CatalogueLayout({
   children,
@@ -7,7 +7,7 @@ export default function CatalogueLayout({
 }) {
   return (
     <>
-      <CatalogueHeader />
+      <Header variant="catalogue" />
       {children}
     </>
   );
