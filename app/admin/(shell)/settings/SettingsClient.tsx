@@ -197,25 +197,15 @@ function ProviderSelect({
   );
 }
 
-/* ---------------- loader ---------------- */
-
-function SettingsSkeleton() {
-  return (
-    <div className="flex flex-col gap-4 max-w-xl animate-pulse">
-      {Array.from({ length: 7 }).map((_, i) => (
-        <div key={i} className="h-16 rounded-full bg-input-background" />
-      ))}
-      <div className="h-12 w-40 rounded-full bg-input-background mt-2" />
-    </div>
-  );
-}
-
 /* ---------------- main ---------------- */
 
-export default function SettingsClient() {
+export default function SettingsClient({
+  initialSettings,
+}: {
+  initialSettings: Settings;
+}) {
+  const [settings, setSettings] = useState<Settings>(initialSettings);
   const showAlert = useAlert();
-  const [settings, setSettings] = useState<Settings | null>(null);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -242,8 +232,6 @@ export default function SettingsClient() {
       setSettings(s);
     } catch {
       showAlert("Failed to load settings", "error");
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -279,84 +267,80 @@ export default function SettingsClient() {
       <div className="text-5xl md:text-7xl font-light py-1">Settings</div>
 
       <div className="overflow-y-auto mt-2">
-        {loading ? (
-          <SettingsSkeleton />
-        ) : (
-          settings && (
-            <div className="flex flex-col gap-4 max-w-xl">
-              <ProviderSelect
-                value={settings.provider}
-                onChange={(p) => setSettings({ ...settings, provider: p })}
+        {settings && (
+          <div className="flex flex-col gap-4 max-w-xl">
+            <ProviderSelect
+              value={settings.provider}
+              onChange={(p) => setSettings({ ...settings, provider: p })}
+            />
+
+            <Input
+              label="System Email"
+              value={settings.system_email ?? ""}
+              onChange={(v) => setSettings({ ...settings, system_email: v })}
+            />
+
+            <PasswordInput
+              label="Email App Password"
+              value={settings.email_app_password ?? ""}
+              onChange={(v) =>
+                setSettings({ ...settings, email_app_password: v })
+              }
+              provider={settings.provider}
+              showPassword={showPassword}
+              setShowPassword={setShowPassword}
+            />
+
+            <Input
+              label="From Name"
+              value={settings.from_name ?? ""}
+              onChange={(v) => setSettings({ ...settings, from_name: v })}
+            />
+
+            <Input
+              label="Reply To"
+              value={settings.reply_to ?? ""}
+              onChange={(v) => setSettings({ ...settings, reply_to: v })}
+            />
+
+            <div className="grid md:grid-cols-2 gap-4">
+              <Input
+                label="SMTP Host"
+                value={settings.smtp_host ?? ""}
+                onChange={(v) => setSettings({ ...settings, smtp_host: v })}
               />
 
               <Input
-                label="System Email"
-                value={settings.system_email ?? ""}
-                onChange={(v) => setSettings({ ...settings, system_email: v })}
-              />
-
-              <PasswordInput
-                label="Email App Password"
-                value={settings.email_app_password ?? ""}
+                label="SMTP Port"
+                type="number"
+                value={String(settings.smtp_port ?? 587)}
                 onChange={(v) =>
-                  setSettings({ ...settings, email_app_password: v })
+                  setSettings({ ...settings, smtp_port: Number(v) })
                 }
-                provider={settings.provider}
-                showPassword={showPassword}
-                setShowPassword={setShowPassword}
               />
-
-              <Input
-                label="From Name"
-                value={settings.from_name ?? ""}
-                onChange={(v) => setSettings({ ...settings, from_name: v })}
-              />
-
-              <Input
-                label="Reply To"
-                value={settings.reply_to ?? ""}
-                onChange={(v) => setSettings({ ...settings, reply_to: v })}
-              />
-
-              <div className="grid md:grid-cols-2 gap-4">
-                <Input
-                  label="SMTP Host"
-                  value={settings.smtp_host ?? ""}
-                  onChange={(v) => setSettings({ ...settings, smtp_host: v })}
-                />
-
-                <Input
-                  label="SMTP Port"
-                  type="number"
-                  value={String(settings.smtp_port ?? 587)}
-                  onChange={(v) =>
-                    setSettings({ ...settings, smtp_port: Number(v) })
-                  }
-                />
-              </div>
-
-              <div className="flex items-center gap-3">
-                <AnimatedCheckbox
-                  checked={!!settings.smtp_secure}
-                  onChange={() =>
-                    setSettings({
-                      ...settings,
-                      smtp_secure: !settings.smtp_secure,
-                    })
-                  }
-                />
-                <span className="text-sm">Use secure SMTP (SSL)</span>
-              </div>
-
-              <CustomButton
-                disabled={saving}
-                onClick={saveSettings}
-                className="rounded-full w-fit px-6"
-              >
-                {saving ? "Saving…" : "Save settings"}
-              </CustomButton>
             </div>
-          )
+
+            <div className="flex items-center gap-3">
+              <AnimatedCheckbox
+                checked={!!settings.smtp_secure}
+                onChange={() =>
+                  setSettings({
+                    ...settings,
+                    smtp_secure: !settings.smtp_secure,
+                  })
+                }
+              />
+              <span className="text-sm">Use secure SMTP (SSL)</span>
+            </div>
+
+            <CustomButton
+              disabled={saving}
+              onClick={saveSettings}
+              className="rounded-full w-fit px-6"
+            >
+              {saving ? "Saving…" : "Save settings"}
+            </CustomButton>
+          </div>
         )}
       </div>
     </div>

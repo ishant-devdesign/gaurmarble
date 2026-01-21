@@ -39,44 +39,26 @@ export default function TagsClient({
   const [groups, setGroups] = useState<TagGroup[]>(initialGroups);
   const showAlert = useAlert();
 
-  /* -----------------------------
-     Group menu
-     ----------------------------- */
   const [openMenuGroupId, setOpenMenuGroupId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
-  /* -----------------------------
-     Group edit
-     ----------------------------- */
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [groupNameDraft, setGroupNameDraft] = useState("");
   const [groupIconDraft, setGroupIconDraft] = useState("");
 
-  /* -----------------------------
-     New group
-     ----------------------------- */
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
   const [newGroupIcon, setNewGroupIcon] = useState<string | null>(null);
 
-  /* -----------------------------
-     Tag edit
-     ----------------------------- */
   const [editingTagId, setEditingTagId] = useState<string | null>(null);
   const [editingTagName, setEditingTagName] = useState("");
 
-  /* -----------------------------
-     New tag
-     ----------------------------- */
   const [creatingTagGroupId, setCreatingTagGroupId] = useState<string | null>(
     null
   );
   const [newTagName, setNewTagName] = useState("");
   const newTagRef = useRef<HTMLDivElement | null>(null);
 
-  /* -----------------------------
-     Confirm dialog
-     ----------------------------- */
   const [confirm, setConfirm] = useState<{
     open: boolean;
     type?: "tag" | "group";
@@ -86,9 +68,6 @@ export default function TagsClient({
     entryCount?: number;
   }>({ open: false });
 
-  /* -----------------------------
-     Outside click handling
-     ----------------------------- */
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
       if (
@@ -112,9 +91,6 @@ export default function TagsClient({
     return () => document.removeEventListener("mousedown", handleOutside);
   }, [openMenuGroupId, creatingTagGroupId]);
 
-  /* -----------------------------
-     Tag rename
-     ----------------------------- */
   async function saveTagRename(groupId: string, tag: Tag) {
     const newName = editingTagName.trim();
     if (!newName || newName === tag.name) {
@@ -168,9 +144,6 @@ export default function TagsClient({
     setEditingTagId(null);
   }
 
-  /* -----------------------------
-     Tag delete
-     ----------------------------- */
   async function requestDeleteTag(group: TagGroup, tag: Tag) {
     if (group.is_system && group.tags.length <= 1) {
       showAlert("System groups must have at least one tag.", "error");
@@ -230,9 +203,6 @@ export default function TagsClient({
     }
   }
 
-  /* -----------------------------
-     New tag
-     ----------------------------- */
   function cancelNewTag() {
     setCreatingTagGroupId(null);
     setNewTagName("");
@@ -244,7 +214,6 @@ export default function TagsClient({
 
     const tempId = `temp-${Date.now()}`;
 
-    // optimistic UI: append temp tag
     setGroups((prev) =>
       prev.map((g) =>
         g.id !== groupId
@@ -270,7 +239,6 @@ export default function TagsClient({
       });
 
       if (!res.ok) {
-        // rollback optimistic tag
         setGroups((prev) =>
           prev.map((g) =>
             g.id !== groupId
@@ -284,13 +252,10 @@ export default function TagsClient({
       }
 
       const data = await res.json().catch(() => ({}));
-      // support both shapes: { tag: {...} } or direct tag object
       const created = (data && (data.tag ?? data)) ?? {};
 
-      // determine created id safely
       const createdId = created.id ?? data.id ?? null;
       if (!createdId) {
-        // server didn't return id — rollback and notify
         setGroups((prev) =>
           prev.map((g) =>
             g.id !== groupId
@@ -306,11 +271,9 @@ export default function TagsClient({
         return;
       }
 
-      // determine created name + slug (fallback to the local `name`)
       const createdName = created.name ?? data.name ?? name;
       const createdSlug = created.slug ?? data.slug ?? slugify(createdName);
 
-      // replace temp id with real id
       setGroups((prev) =>
         prev.map((g) =>
           g.id !== groupId
@@ -326,7 +289,6 @@ export default function TagsClient({
         )
       );
     } catch (err) {
-      // network error or unexpected
       setGroups((prev) =>
         prev.map((g) =>
           g.id !== groupId
@@ -339,9 +301,6 @@ export default function TagsClient({
     }
   }
 
-  /* -----------------------------
-     Group delete
-     ----------------------------- */
   async function requestDeleteGroup(group: TagGroup) {
     const res = await fetch("/api/admin/tags/groups/impact", {
       method: "POST",
@@ -387,9 +346,6 @@ export default function TagsClient({
     }
   }
 
-  /* -----------------------------
-     Group edit save
-     ----------------------------- */
   async function saveGroupEdit(group: TagGroup) {
     const payload: any = { id: group.id };
     if (!group.is_system) payload.name = groupNameDraft.trim();
@@ -454,9 +410,6 @@ export default function TagsClient({
     cancelNewGroup();
   }
 
-  /* -----------------------------
-     Render
-     ----------------------------- */
   return (
     <>
       <div className="flex flex-col p-1 gap-1 md:gap-3 md:p-3 overflow-hidden h-full">
@@ -615,7 +568,7 @@ export default function TagsClient({
                 {/* Body */}
                 {editingGroupId === group.id ? (
                   <>
-                    <div className="flex-1 flex h-fit mt-4">
+                    <div className="flex-1 flex h-fit mt-4 max-h-48 overflow-y-auto">
                       <div className="flex flex-wrap gap-2">
                         {TAG_GROUP_ICON_KEYS.map((icon) => (
                           <button

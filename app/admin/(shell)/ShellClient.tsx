@@ -5,9 +5,7 @@ import { useRouter } from "next/navigation";
 import Sidebar from "@/components/admin/Sidebar";
 import { createSupabaseClient } from "@/lib/supabase/client";
 
-const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
-// ⬇️ for testing:
-// const IDLE_TIMEOUT_MS = 10 * 1000; // 10 seconds
+const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
 export default function ShellClient({
   children,

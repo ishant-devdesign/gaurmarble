@@ -29,9 +29,6 @@ export default function CustomButton({
       `}
     >
       <div className="flex items-center justify-center px-4 py-3 md:px-6 md:py-4 gap-6">
-        {/* =====================
-            LEFT ARROW (DESKTOP ONLY)
-           ===================== */}
         <span
           className="
             hidden md:inline-flex
@@ -57,9 +54,6 @@ export default function CustomButton({
           </svg>
         </span>
 
-        {/* =====================
-            TEXT
-           ===================== */}
         <span
           className="
             whitespace-nowrap
@@ -71,9 +65,6 @@ export default function CustomButton({
           {children}
         </span>
 
-        {/* =====================
-            RIGHT ARROW (DESKTOP ONLY)
-           ===================== */}
         <span
           className="
             hidden md:inline-flex
