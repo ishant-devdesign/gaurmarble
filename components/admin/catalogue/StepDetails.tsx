@@ -214,7 +214,7 @@ export default function StepDetails({
           <div className="relative h-full aspect-square rounded-3xl border bg-gray-50 flex items-center justify-center overflow-hidden">
             {imageUrl ? (
               <img
-                src={imageUrl}
+                src={imageUrl ?? "/image-placeholder.svg"}
                 className="absolute inset-0 w-full h-full object-cover"
               />
             ) : (
