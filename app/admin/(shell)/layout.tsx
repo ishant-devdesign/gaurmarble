@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/supabase/auth";
 import ShellClient from "./ShellClient";
 
 export const metadata = {
+  title: "GMG Admin",
   robots: {
     index: false,
     follow: false,

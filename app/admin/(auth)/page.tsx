@@ -5,6 +5,7 @@ import { ArrowLeft, Mail } from "lucide-react";
 import { createSupabaseClient } from "@/lib/supabase/client";
 import CustomButton from "@/components/ui/CustomButton";
 import { useAlert } from "@/components/ui/AlertProvider";
+import { motion, AnimatePresence } from "framer-motion";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 type AuthStatus =
@@ -19,16 +20,74 @@ export default function AdminAuthPage() {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<AuthStatus>("checking");
 
+  // install / pwa states
+  const [showInstallPopup, setShowInstallPopup] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+
+  // token fallback states
   const [showTokenDialog, setShowTokenDialog] = useState(false);
   const [token, setToken] = useState("");
   const [dialogMsg, setDialogMsg] = useState<string | undefined>(undefined);
+  const DISMISS_KEY = "gmg_admin_install_dismissed";
 
-  const [showInstallConfirm, setShowInstallConfirm] = useState(false);
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+
+  const previewScreenshot = isMobile
+    ? "/screenshots/admin-mobile.png"
+    : "/screenshots/admin-desktop.png";
 
   const supabase = createSupabaseClient();
   const showAlert = useAlert();
 
+  const isIOS =
+    typeof navigator !== "undefined" &&
+    /iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  /**
+   * Capture beforeinstallprompt — auto show popup
+   */
+  useEffect(() => {
+    const dismissed = localStorage.getItem(DISMISS_KEY);
+    if (dismissed === "true") return;
+
+    const handler = (e: any) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+      setShowInstallPopup(true);
+      console.log("[PWA] beforeinstallprompt captured");
+    };
+
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
+  }, []);
+
+  async function promptInstall() {
+    if (!deferredPrompt) {
+      showAlert("Install is not available right now.", "error");
+      return;
+    }
+
+    try {
+      await deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+
+      setDeferredPrompt(null);
+      setShowInstallPopup(false);
+
+      if (choice?.outcome === "accepted") {
+        showAlert("GMG Admin installed successfully.", "success");
+      } else {
+        showAlert("Install dismissed.", "info");
+      }
+    } catch (err) {
+      console.error("install failed", err);
+      showAlert("Install failed.", "error");
+    }
+  }
+
+  /**
+   * 🔐 Silent session restore
+   */
   useEffect(() => {
     let isMounted = true;
     async function restoreSession() {
@@ -49,35 +108,6 @@ export default function AdminAuthPage() {
       isMounted = false;
     };
   }, [supabase]);
-
-  // beforeinstallprompt to capture install event and show custom confirm
-  useEffect(() => {
-    const handler = (e: any) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-      // show install confirm modal (keeping same ConfirmDialog design)
-      setShowInstallConfirm(true);
-    };
-    window.addEventListener("beforeinstallprompt", handler as EventListener);
-    return () =>
-      window.removeEventListener(
-        "beforeinstallprompt",
-        handler as EventListener,
-      );
-  }, []);
-
-  async function promptInstall() {
-    if (!deferredPrompt) return;
-    try {
-      await deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      console.log("pwa choice", choice);
-      setDeferredPrompt(null);
-      setShowInstallConfirm(false);
-    } catch (err) {
-      console.error("install prompt failed", err);
-    }
-  }
 
   async function handleSendLink() {
     if (!email) return;
@@ -126,7 +156,6 @@ export default function AdminAuthPage() {
 
     showAlert("Login link sent! Please check your email.", "success");
     setStatus("sent");
-    // open token dialog after short delay — encourages fallback flow
     setTimeout(() => setShowTokenDialog(true), 350);
   }
 
@@ -267,80 +296,189 @@ export default function AdminAuthPage() {
         </div>
       </div>
 
-      {/* Token ConfirmDialog (same UI language) */}
-      <ConfirmDialog
-        open={showTokenDialog}
-        title="Enter code from your email"
-        description="If the magic link didn't redirect, paste the token you received in your email here. You can also paste directly from clipboard."
-        confirmText="Verify & Sign in"
-        cancelText="Cancel"
-        loading={status === "loading"}
-        onCancel={() => {
-          setShowTokenDialog(false);
-          setDialogMsg(undefined);
-        }}
-        onConfirm={() => verifyToken()}
-      />
-
+      {/* TOKEN CONFIRM */}
       {showTokenDialog && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
+          {/* Overlay */}
           <div
             className="absolute inset-0 bg-black/40"
             onClick={() => setShowTokenDialog(false)}
           />
+
+          {/* Dialog */}
           <div className="relative w-full max-w-md rounded-4xl bg-card-background p-6 shadow-lg">
             <h2 className="text-2xl font-semibold">
               Enter code from your email
             </h2>
+
             <p className="mt-2 text-md text-gray-600">
-              Paste the token below. Use the Paste button to pull from your
-              clipboard.
+              If the magic link didn’t redirect, paste the token you received in
+              your email here.
             </p>
 
+            {/* Token Input */}
             <div className="mt-4">
-              <label className="block text-sm mb-2">Code</label>
-              <div className="flex gap-2">
-                <input
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  className="w-full rounded-full border py-3 px-6 text-xl border-input-border bg-input-background outline-none"
-                  placeholder="Enter the code"
-                />
-              </div>
+              <label className="block text-sm mb-2">Verification Code</label>
+
+              <input
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                placeholder="Paste your code here"
+                className="w-full rounded-full border py-3 px-6 text-xl border-input-border bg-input-background outline-none"
+              />
             </div>
 
+            {/* Error */}
             {dialogMsg && (
               <div className="mt-3 text-sm text-red-600">{dialogMsg}</div>
             )}
 
-            <div className="mt-5 flex justify-end gap-2">
+            {/* Actions */}
+            <div className="mt-6 flex justify-end gap-2">
               <button
-                onClick={() => setShowTokenDialog(false)}
+                onClick={() => {
+                  setShowTokenDialog(false);
+                  setDialogMsg(undefined);
+                }}
                 className="rounded-full px-4 py-2 text-xl text-black bg-badge-background hover:bg-black/10"
               >
                 Cancel
               </button>
+
               <button
-                onClick={() => verifyToken()}
+                onClick={verifyToken}
+                disabled={status === "loading"}
                 className="rounded-full px-4 py-2 text-xl text-white bg-black hover:bg-black/80"
               >
-                Verify & Sign in
+                {status === "loading" ? "Verifying..." : "Verify & Sign in"}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Install ConfirmDialog */}
-      <ConfirmDialog
-        open={showInstallConfirm}
-        title="Install Admin"
-        description="Add the admin to your device for quick access. You'll be able to open it like an app."
-        confirmText="Install"
-        cancelText="Later"
-        onCancel={() => setShowInstallConfirm(false)}
-        onConfirm={() => promptInstall()}
-      />
+      {/* INSTALL POPUP — desktop right / mobile bottom */}
+      <AnimatePresence>
+        {showInstallPopup && (
+          <motion.div
+            className="fixed inset-0 z-50 pointer-events-none"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            {/* Backdrop Blur */}
+            <motion.div
+              className="absolute inset-0 bg-black/30 backdrop-blur-md pointer-events-auto"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => {
+                localStorage.setItem(DISMISS_KEY, "true");
+                setShowInstallPopup(false);
+              }}
+            />
+
+            {/* Popup Panel */}
+            <motion.div
+              className="
+          pointer-events-auto fixed bg-card-background/90 backdrop-blur-xl shadow-2xl 
+          rounded-4xl p-6 border border-white/10
+          right-6 bottom-6 w-[420px]
+          max-md:left-4 max-md:right-4 max-md:bottom-4 max-md:w-auto
+        "
+              initial={{
+                opacity: 0,
+                x: window.innerWidth > 768 ? 90 : 0,
+                y: window.innerWidth <= 768 ? 90 : 0,
+                scale: 0.96,
+              }}
+              animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+              exit={{
+                opacity: 0,
+                x: window.innerWidth > 768 ? 90 : 0,
+                y: window.innerWidth <= 768 ? 90 : 0,
+                scale: 0.96,
+              }}
+              transition={{
+                duration: 0.38,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+            >
+              {/* App Header */}
+              <div className="flex items-center gap-3 mb-4">
+                <img
+                  src="/web-app-manifest-192x192.png"
+                  className="h-12 w-12 rounded-xl shadow"
+                  alt="GMG Admin"
+                />
+                <div>
+                  <p className="text-sm font-medium">GMG Admin</p>
+                  <p className="text-xs text-gray-500">
+                    Gaur Marble & Granite Admin
+                  </p>
+                </div>
+              </div>
+
+              {/* Screenshot Preview */}
+              <div className="mt-2 overflow-hidden rounded-xl shadow-md">
+                <img
+                  src={previewScreenshot}
+                  className="w-full object-cover"
+                  alt="GMG Admin Preview"
+                />
+              </div>
+
+              {/* Title */}
+              <h3 className="text-xl font-semibold mt-4">Install GMG Admin</h3>
+
+              <p className="text-sm text-gray-600 mt-2">
+                Launch the admin like a real app — fullscreen, fast,
+                offline-ready.
+              </p>
+
+              {/* iOS Instructions */}
+              {isIOS && (
+                <div className="mt-3 text-xs text-gray-500 leading-relaxed">
+                  <p className="font-medium mb-1">On iPhone:</p>
+                  <ol className="list-decimal ml-4 space-y-1">
+                    <li>
+                      Tap the <strong>Share</strong> icon
+                    </li>
+                    <li>
+                      Select <strong>Add to Home Screen</strong>
+                    </li>
+                    <li>
+                      Tap <strong>Add</strong>
+                    </li>
+                  </ol>
+                </div>
+              )}
+
+              {/* Actions */}
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  onClick={() => {
+                    localStorage.setItem(DISMISS_KEY, "true");
+                    setShowInstallPopup(false);
+                  }}
+                  className="rounded-full px-4 py-2 text-sm border hover:bg-gray-100"
+                >
+                  Later
+                </button>
+
+                {!isIOS && (
+                  <button
+                    onClick={promptInstall}
+                    className="rounded-full px-4 py-2 text-sm bg-black text-white hover:bg-black/80"
+                  >
+                    Install
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

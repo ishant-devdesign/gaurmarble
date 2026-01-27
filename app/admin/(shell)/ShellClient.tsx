@@ -22,6 +22,75 @@ export default function ShellClient({
     lastActivityRef.current = Date.now();
   }
 
+  // Register admin service worker at /admin/sw.js so scope is /admin/
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      const registerSW = async () => {
+        try {
+          const reg = await navigator.serviceWorker.register("/admin/sw.js");
+          console.log("[SW] registered:", reg.scope);
+        } catch (err) {
+          console.warn("[SW] registration failed", err);
+        }
+      };
+      registerSW();
+    }
+  }, []);
+
+  // Listen for beforeinstallprompt and store event on window for other UI to use.
+  // Also dispatch a custom event so UI components can listen instead of reading window directly.
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      const ev = e as any;
+      ev.preventDefault();
+      // store globally for UI to trigger later
+      (window as any).__GMG_deferredPrompt = ev;
+      // notify app UI that an install prompt is available
+      window.dispatchEvent(new CustomEvent("gmg:beforeinstall"));
+      console.log("[PWA] beforeinstallprompt captured");
+    };
+
+    window.addEventListener(
+      "beforeinstallprompt",
+      onBeforeInstall as EventListener,
+    );
+    return () =>
+      window.removeEventListener(
+        "beforeinstallprompt",
+        onBeforeInstall as EventListener,
+      );
+  }, []);
+
+  // Expose a function on window to trigger the saved prompt (safe to call from UI)
+  useEffect(() => {
+    (window as any).__GMG_promptInstall = async () => {
+      const deferred = (window as any).__GMG_deferredPrompt;
+      if (!deferred) {
+        console.warn("[PWA] no deferred prompt available");
+        return null;
+      }
+      try {
+        await deferred.prompt();
+        const choice = await deferred.userChoice;
+        // clear stored prompt so it can't be reused
+        (window as any).__GMG_deferredPrompt = null;
+        console.log("[PWA] userChoice", choice);
+        return choice;
+      } catch (err) {
+        console.warn("[PWA] prompt failed", err);
+        return null;
+      }
+    };
+
+    // cleanup helper on unmount
+    return () => {
+      try {
+        delete (window as any).__GMG_promptInstall;
+      } catch {}
+    };
+  }, []);
+
+  // Idle signout + activity tracking
   useEffect(() => {
     const events = ["mousedown", "keydown", "touchstart", "click"];
 
@@ -31,21 +100,25 @@ export default function ShellClient({
       const idleTime = Date.now() - lastActivityRef.current;
 
       if (idleTime >= IDLE_TIMEOUT_MS) {
-        await supabase.auth.signOut();
+        try {
+          await supabase.auth.signOut();
+        } catch (err) {
+          console.error("signOut failed", err);
+        }
         router.replace("/admin");
       }
     }, 1000); // check every second
 
     return () => {
       events.forEach((event) =>
-        window.removeEventListener(event, markActivity)
+        window.removeEventListener(event, markActivity),
       );
 
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
       }
     };
-  }, []);
+  }, [router, supabase]);
 
   return (
     <div className="flex flex-col lg:flex-row h-screen w-full overflow-hidden bg-background text-foreground p-3 gap-3">

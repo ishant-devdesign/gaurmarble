@@ -1,11 +1,17 @@
 {
+  "id": "/admin/",
   "name": "GMG Admin",
   "short_name": "GMG Admin",
+  "description": "Gaur Marble & Granite Admin Panel",
   "start_url": "/admin/",
   "scope": "/admin/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#ffffff",
   "theme_color": "#0b5cff",
+  "orientation": "portrait",
+  "categories": ["business", "productivity", "utilities"],
+  "lang": "en",
   "icons": [
     {
       "src": "/web-app-manifest-192x192.png",
@@ -17,5 +23,21 @@
       "sizes": "512x512",
       "type": "image/png"
     }
-  ]
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/admin-desktop.png",
+      "sizes": "2264x1407",
+      "type": "image/png",
+      "form_factor": "wide"
+    },
+    {
+      "src": "/screenshots/admin-mobile.png",
+      "sizes": "716x1407",
+      "type": "image/png"
+    }
+  ],
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  }
 }
