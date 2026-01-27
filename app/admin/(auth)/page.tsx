@@ -420,12 +420,14 @@ export default function AdminAuthPage() {
               </div>
 
               {/* Screenshot Preview */}
-              <div className="mt-2 overflow-hidden rounded-xl shadow-md max-h-128">
-                <img
-                  src={previewScreenshot}
-                  className="w-full object-cover"
-                  alt="GMG Admin Preview"
-                />
+              <div className="flex justify-center items-center">
+                <div className="mt-2 overflow-hidden rounded-xl shadow-md w-fit">
+                  <img
+                    src={previewScreenshot}
+                    className="w-auto object-cover max-h-96"
+                    alt="GMG Admin Preview"
+                  />
+                </div>
               </div>
 
               {/* Title */}
