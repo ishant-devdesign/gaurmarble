@@ -82,7 +82,7 @@ export default function InventoryClient() {
       : 1;
 
   const [page, setPage] = useState(
-    Number.isFinite(initialPage) && initialPage > 0 ? initialPage : 1
+    Number.isFinite(initialPage) && initialPage > 0 ? initialPage : 1,
   );
 
   function updatePageInUrl(p: number) {
@@ -182,7 +182,7 @@ export default function InventoryClient() {
         }
 
         const res = await fetch(
-          `/api/admin/catalogue/list?${params.toString()}`
+          `/api/admin/catalogue/list?${params.toString()}`,
         );
 
         const json = await res.json();
@@ -203,7 +203,7 @@ export default function InventoryClient() {
         }
       }
     },
-    [pageSize, appliedFilters, searchInput]
+    [pageSize, appliedFilters, searchInput],
   );
 
   useEffect(() => {
@@ -387,7 +387,11 @@ export default function InventoryClient() {
 
       {isEmptyResult && (
         <div className="flex flex-col items-center justify-center text-text-muted h-full overflow-y-auto">
-          <img src="/no-results.svg" className="w-60 md:w-96 h-full mb-6" />
+          <img
+            src="/no-results.svg"
+            title="No Results Found"
+            className="w-60 md:w-96 h-full mb-6"
+          />
           <div className="text-2xl font-medium">No entries found</div>
           <div className="text-lg opacity-70 mt-1">
             Try adjusting your search or filters
@@ -421,7 +425,9 @@ export default function InventoryClient() {
                       <div
                         className="absolute inset-0 scale-110 blur-xl"
                         style={{
-                          backgroundImage: `url(${entry.image_url})`,
+                          backgroundImage: entry.image_url
+                            ? `url(${entry.image_url})`
+                            : `url({https://t4.ftcdn.net/jpg/06/04/68/47/360_F_604684704_5Q5UBbnspfnpwuYjRvPJBDVdr95xkQzr.jpg})`,
                           backgroundSize: "cover",
                           backgroundPosition: "center",
                         }}
@@ -444,6 +450,7 @@ export default function InventoryClient() {
                               <img
                                 src="/image-placeholder.svg"
                                 className="w-full"
+                                title="No Image"
                               />
                               <span className="absolute mt-2 text-md backdrop-blur-md bg-white/50 px-6 py-2 rounded-full">
                                 No image
@@ -517,7 +524,7 @@ export default function InventoryClient() {
 
                         acc[groupKey].names.push(tag.name);
                         return acc;
-                      }, {})
+                      }, {}),
                     ).map((group, idx) => (
                       <div
                         key={idx}

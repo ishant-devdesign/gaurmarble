@@ -11,14 +11,13 @@ const archivo = Archivo({
 
 export const metadata: Metadata = {
   metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "https://gaur-marble.vercel.app"
+    process.env.NEXT_PUBLIC_SITE_URL || "https://gaur-marble.vercel.app",
   ),
   title: "Gaur Marble & Granite",
   description: "Quality Stone for Every Space.",
   applicationName: "Gaur Marble & Granite",
   keywords: ["marble", "granite", "mixtures", "stone catalogue", "Gaur Marble"],
   authors: [{ name: "Gaur Marble" }],
-  // Open Graph
   openGraph: {
     title: "Gaur Marble & Granite",
     description: "Quality Stone for Every Space.",
@@ -26,7 +25,7 @@ export const metadata: Metadata = {
     siteName: "Gaur Marble",
     images: [
       {
-        url: "/og-image.jpg", // generate & place in public/
+        url: "/og-image.jpg",
         width: 1200,
         height: 630,
         alt: "Gaur Marble",
@@ -34,14 +33,12 @@ export const metadata: Metadata = {
     ],
     type: "website",
   },
-  // Twitter card
   twitter: {
     card: "summary_large_image",
     title: "Gaur Marble & Granite",
     description: "Quality Stone for Every Space.",
     images: ["/og-image.jpg"],
   },
-  // icons & manifest
   icons: {
     icon: [
       { url: "/favicon.ico" },
@@ -50,8 +47,6 @@ export const metadata: Metadata = {
     ],
     apple: "/apple-touch-icon.png",
   },
-  manifest: "/site.webmanifest",
-  // robots (index, follow)
   robots: {
     index: true,
     follow: true,

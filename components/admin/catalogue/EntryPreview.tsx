@@ -31,7 +31,11 @@ export default function EntryPreview({
       {/* Image */}
       <div className="relative aspect-square overflow-hidden rounded-3xl bg-gray-100">
         {imageUrl ? (
-          <img src={imageUrl} className="h-full w-full object-cover" />
+          <img
+            src={imageUrl ?? "/image-placeholder.svg"}
+            title="Image Preview"
+            className="h-full w-full object-cover"
+          />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-gray-400">
             No image
@@ -71,8 +75,8 @@ export default function EntryPreview({
                   acc[key].names.push(tag.name);
                   return acc;
                 },
-                {}
-              )
+                {},
+              ),
             ).map((group, idx) => (
               <div
                 key={idx}

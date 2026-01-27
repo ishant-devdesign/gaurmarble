@@ -1,5 +1,6 @@
 import { getTagGroupIcon } from "@/lib/constants/icons";
-import { Hash } from "lucide-react";
+import { ImageOff } from "lucide";
+import { Hash, ImageOffIcon } from "lucide-react";
 
 type TagShape = {
   id: string;
@@ -32,7 +33,8 @@ export default function PublicEntryPreview({ entry }: Props) {
             className="h-full w-full object-cover"
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-gray-400">
+          <div className="flex flex-col gap-2 h-full items-center justify-center text-sm text-gray-400">
+            <ImageOffIcon />
             No image
           </div>
         )}
@@ -69,7 +71,7 @@ export default function PublicEntryPreview({ entry }: Props) {
 
                 acc[key].values.push(tag.name);
                 return acc;
-              }, {})
+              }, {}),
             ).map((group, idx) => (
               <div
                 key={idx}
