@@ -420,7 +420,7 @@ export default function AdminAuthPage() {
               </div>
 
               {/* Screenshot Preview */}
-              <div className="mt-2 overflow-hidden rounded-xl shadow-md">
+              <div className="mt-2 overflow-hidden rounded-xl shadow-md max-h-128">
                 <img
                   src={previewScreenshot}
                   className="w-full object-cover"
