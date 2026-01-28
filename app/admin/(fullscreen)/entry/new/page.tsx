@@ -248,7 +248,7 @@ export default function NewEntryPage() {
               id: t.id,
               name: t.name,
               group: { icon: g.icon },
-            }))
+            })),
           )
           .filter((t) => state.selectedTagIds.includes(t.id));
 
@@ -300,8 +300,8 @@ export default function NewEntryPage() {
       prev.map((g) =>
         g.id !== groupId
           ? g
-          : { ...g, tags: [...g.tags, { id: tag.id, name: tag.name }] }
-      )
+          : { ...g, tags: [...g.tags, { id: tag.id, name: tag.name }] },
+      ),
     );
 
     // Optional: auto-select on creation
@@ -348,9 +348,12 @@ export default function NewEntryPage() {
               <div className="flex justify-between">
                 <button
                   onClick={() => setShowBackDialog(true)}
-                  className="rounded-full bg-gray-100 px-6 py-4 flex items-center gap-3 text-2xl hover:bg-black hover:text-gray-100 transition-colors duration-300"
+                  className=" whitespace-nowrap
+            text-lg md:text-2xl
+            group-hover:text-white rounded-full bg-gray-100 px-6 py-4 flex items-center gap-2 md:gap-3 hover:bg-black hover:text-gray-100 transition-colors duration-300"
                 >
-                  <ChevronLeft size={24} /> Back
+                  <ChevronLeft className="w-5 md:w-7 h-auto aspect-square" />{" "}
+                  Back
                 </button>
 
                 <CustomButton

@@ -757,7 +757,7 @@ export default function StepDetails({
                 onChangeSerial(value);
               }}
               placeholder="ST-002"
-              className="bg-transparent outline-none flex-1"
+              className="bg-transparent outline-none flex-1 w-full"
             />
 
             {!serialReadOnly && <SerialPill />}
@@ -808,7 +808,7 @@ export default function StepDetails({
             </div>
           )}
 
-          <div className="flex gap-3 items-start h-40">
+          <div className="flex gap-1 items-start h-40">
             <div className="relative h-full aspect-square rounded-3xl border border-badge-border bg-gray-50 flex items-center justify-center overflow-hidden">
               {previewObjectUrl || imageUrl ? (
                 <img
@@ -846,7 +846,7 @@ export default function StepDetails({
             </div>
 
             <div
-              className={`flex-1 h-full rounded-3xl border-2 border-dashed p-6 cursor-pointer ${
+              className={`flex-1 h-full min-w-40 rounded-3xl border-2 border-dashed p-6 cursor-pointer ${
                 isDragging ? "border-black bg-gray-100" : "border-input-border"
               }`}
               onClick={() => inputRef.current?.click()}
@@ -877,10 +877,8 @@ export default function StepDetails({
             >
               <div className="flex flex-col items-center justify-center h-full gap-2">
                 <Upload size={18} />
-                <div>Click or drag & drop</div>
-                <div className="text-xs opacity-70">
-                  PNG/JPG • Will be optimized to ≤ {MAX_SIZE_MB} MB
-                </div>
+                <div className="text-center">Click or drag & drop</div>
+                <div className="text-xs opacity-70 text-center">PNG/JPG</div>
               </div>
             </div>
           </div>

@@ -32,7 +32,7 @@ const PROVIDER_OPTIONS: { value: Settings["provider"]; label: string }[] = [
 
 function formatPasswordForProvider(
   provider: Settings["provider"],
-  raw: string
+  raw: string,
 ) {
   const cleaned = raw.replace(/\s+/g, "");
   if (!cleaned) return "";
@@ -99,7 +99,7 @@ function PasswordInput({
     const text = e.clipboardData.getData("text");
     const formatted = formatPasswordForProvider(
       provider,
-      text.replace(/\s+/g, "")
+      text.replace(/\s+/g, ""),
     );
     e.preventDefault();
     onChange(formatted);
@@ -108,7 +108,7 @@ function PasswordInput({
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const formatted = formatPasswordForProvider(
       provider,
-      e.target.value.replace(/\s+/g, "")
+      e.target.value.replace(/\s+/g, ""),
     );
     onChange(formatted);
   }
@@ -161,9 +161,9 @@ function ProviderSelect({
         type="button"
         onClick={() => setOpen((v) => !v)}
         className="w-full rounded-full border py-3 text-left px-6 text-2xl border-input-border bg-input-background
-                   flex items-center justify-between"
+                   flex items-center justify-between whitespace-nowrap"
       >
-        <span>{selected?.label}</span>
+        <span className="w-full overflow-hidden">{selected?.label}</span>
         <ChevronDown className="opacity-60" />
       </button>
 
@@ -226,7 +226,7 @@ export default function SettingsClient({
 
       s.email_app_password = formatPasswordForProvider(
         s.provider,
-        s.email_app_password ?? ""
+        s.email_app_password ?? "",
       );
 
       setSettings(s);
@@ -247,7 +247,7 @@ export default function SettingsClient({
           ...settings,
           email_app_password: (settings.email_app_password ?? "").replace(
             /\s+/g,
-            ""
+            "",
           ),
         }),
       });

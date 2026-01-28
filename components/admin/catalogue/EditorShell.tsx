@@ -17,7 +17,7 @@ export default function EditorShell({
   const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
-    const handler = () => setIsMobile(window.innerWidth < 768);
+    const handler = () => setIsMobile(window.innerWidth < 1024);
     handler();
     window.addEventListener("resize", handler);
     return () => window.removeEventListener("resize", handler);
