@@ -47,7 +47,7 @@ export default function EditorShell({
               animate={{ opacity: 1, width: "50%" }}
               exit={{ opacity: 0, width: 0 }}
               transition={{ duration: 0.45, ease: "easeInOut" }}
-              className="bg-card-background rounded-4xl p-3 mr-3 h-full"
+              className="bg-card-background rounded-4xl p-6 mr-3 h-full"
             >
               {left}
             </motion.div>
@@ -58,7 +58,7 @@ export default function EditorShell({
         <motion.div
           layout={finished}
           transition={{ duration: 0.45, ease: "easeInOut" }}
-          className="bg-card-background rounded-4xl flex-1 h-full p-3"
+          className="bg-card-background rounded-4xl flex-1 h-full p-6"
           style={{
             backgroundImage: "url('/blackmarble.png')",
             backgroundSize: "cover",
