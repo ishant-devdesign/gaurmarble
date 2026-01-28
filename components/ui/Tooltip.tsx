@@ -9,7 +9,7 @@ type TooltipProps = {
 
 export default function Tooltip({ label, children }: TooltipProps) {
   return (
-    <div className="relative group inline-flex items-center z-50">
+    <div className="relative group inline-flex items-center">
       {/* Trigger */}
       {children}
 
@@ -17,7 +17,7 @@ export default function Tooltip({ label, children }: TooltipProps) {
       <div
         className="
           pointer-events-none
-          absolute top-7 left-1/2 -translate-x-1/2 z-40
+          absolute top-9 left-1/2 -translate-x-1/2 z-50
           whitespace-nowrap
           rounded-xl bg-card-background
           border border-input-border
