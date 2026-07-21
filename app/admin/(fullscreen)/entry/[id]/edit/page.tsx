@@ -117,7 +117,7 @@ export default function EditEntryPage({
           selectedTagIds: data.tagIds ?? [],
           status: data.entry.status,
           isDirty: false,
-        })
+        }),
       );
   }, [id]);
 
@@ -156,7 +156,7 @@ export default function EditEntryPage({
               id: t.id,
               name: t.name,
               group: { icon: g.icon },
-            }))
+            })),
           )
           .filter((t) => state.selectedTagIds.includes(t.id));
 
@@ -198,8 +198,8 @@ export default function EditEntryPage({
       prev.map((g) =>
         g.id !== groupId
           ? g
-          : { ...g, tags: [...g.tags, { id: tag.id, name: tag.name }] }
-      )
+          : { ...g, tags: [...g.tags, { id: tag.id, name: tag.name }] },
+      ),
     );
   }
 

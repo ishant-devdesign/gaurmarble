@@ -1,6 +1,6 @@
 // app/api/admin/auth/callback/route.ts
 import { NextResponse } from "next/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseServerClientWithCookies } from "@/lib/supabase/server";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -10,7 +10,7 @@ export async function GET(req: Request) {
     url.searchParams.get("token_hash") || url.searchParams.get("token");
   const type = url.searchParams.get("type");
 
-  const supabase = await createSupabaseServerClient();
+  const supabase = await createSupabaseServerClientWithCookies();
 
   try {
     if (code) {

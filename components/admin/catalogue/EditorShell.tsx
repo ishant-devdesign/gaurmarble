@@ -82,7 +82,7 @@ export default function EditorShell({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
             className="
-        bg-card-background rounded-4xl p-3
+        bg-card-background rounded-4xl p-6
         h-[calc(100vh-100px)]
         overflow-hidden
       "
