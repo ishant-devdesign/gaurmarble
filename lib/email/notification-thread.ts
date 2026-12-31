@@ -77,7 +77,7 @@ export function notificationThreadLink(provider: unknown, messageId: unknown, ma
     // Gmail supports rfc822msgid as a search operator. The matching
     // receiving mailbox may require account selection; this isn't an
     // undocumented direct thread-ID or proof of inbox delivery.
-    return { name: "Reply in Gmail", url: target.toString() + "#search/" + encodeURIComponent("rfc822msgid:" + normalized.slice(1,-1)), exactSearch: true };
+    return { name: "Search for notification in Gmail", url: target.toString() + "#search/" + encodeURIComponent("rfc822msgid:" + normalized.slice(1,-1)), exactSearch: true };
   }
   if (provider === "gmail" && fallback) {
     const query=legacyGmailQuery(fallback);

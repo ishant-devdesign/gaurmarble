@@ -89,7 +89,7 @@ export async function POST(req: Request) {
         },
         sendCustomer: async () => {
           const userHtml = await renderTemplate("contact-user", template);
-          return transporter.sendMail({ from: { name: fromName, address: settings.system_email }, to: email, replyTo: settings.reply_to || settings.system_email, subject: "We received your inquiry", html: userHtml, text: `We received your inquiry.\n\n${text}` });
+          return transporter.sendMail({ from: { name: fromName, address: settings.system_email }, to: email, replyTo: settings.reply_to || settings.system_email, subject: "Gaur Marble & Granite: inquiry received", html: userHtml, text: "We received your inquiry.\n\nThank you for contacting Gaur Marble & Granite through our website. Our team will review your request and get back to you.\n\nIf you would like to add any information, simply reply to this email. If you did not submit an inquiry, you can ignore this message.\n\nRegards,\nGaur Marble & Granite" });
         },
         warn: () => console.warn("Inquiry stored; notification delivery or reference recording incomplete"),
       });
