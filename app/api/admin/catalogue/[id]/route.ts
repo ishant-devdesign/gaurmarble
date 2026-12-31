@@ -1,6 +1,7 @@
 // app/api/admin/catalogue/[id]/route.ts
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/auth";
+import { galleryBase } from "@/lib/catalogue/gallery";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function GET(
@@ -28,6 +29,7 @@ export async function GET(
         image_url,
         status,
         updated_at,
+        catalogue_entry_gallery(photo_urls),
         entry_tags (
           tags (
             id
@@ -51,6 +53,7 @@ export async function GET(
         name: entry.name,
         description: entry.description,
         image_url: entry.image_url,
+        gallery_base: galleryBase(entry),
         status: entry.status,
         updated_at: entry.updated_at,
       },

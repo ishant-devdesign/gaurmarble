@@ -49,7 +49,23 @@ export function mailboxHome(provider: unknown): { name: string; url: string } | 
   return MAILBOXES[provider as keyof typeof MAILBOXES];
 }
 
-export function notificationThreadLink(provider: unknown, messageId: unknown, mailboxAddress?: unknown) {
+type MailboxSearch = { subject: string; customerEmail: string; createdAt?: string | null; };
+function legacyGmailQuery(fallback: MailboxSearch): string | null {
+  if (!newReplyLink(fallback.customerEmail)) return null;
+  // The legacy notice is sent from the system mailbox to itself; the customer
+  // may appear only in its reply-to heading or HTML body, not in From.
+  const subject=fallback.subject.replace(/["\\{}]/g," ").replace(/[\u0000-\u001f\u007f]/g," ").trim().slice(0,150);
+  if(!subject)return null;
+  let query=`subject:"${subject}" "${fallback.customerEmail}"`;
+  const sent=new Date(fallback.createdAt??"");
+  if(Number.isFinite(sent.valueOf())) {
+    // Wider than one local calendar day to cover timezone and delivery lag.
+    const date=(delta:number)=>new Date(sent.valueOf()+delta*86400000).toISOString().slice(0,10).replace(/-/g,"/");
+    query+=` after:${date(-1)} before:${date(3)}`;
+  }
+  return query;
+}
+export function notificationThreadLink(provider: unknown, messageId: unknown, mailboxAddress?: unknown, fallback?: MailboxSearch) {
   const mailbox = mailboxHome(provider);
   if (!mailbox) return null;
   const normalized = normalizeMessageId(messageId);
@@ -62,6 +78,10 @@ export function notificationThreadLink(provider: unknown, messageId: unknown, ma
     // receiving mailbox may require account selection; this isn't an
     // undocumented direct thread-ID or proof of inbox delivery.
     return { name: "Search for notification in Gmail", url: target.toString() + "#search/" + encodeURIComponent("rfc822msgid:" + normalized.slice(1,-1)), exactSearch: true };
+  }
+  if (provider === "gmail" && fallback) {
+    const query=legacyGmailQuery(fallback);
+    if(query)return {name:"Find inquiry in Gmail",url:target.toString()+"#search/"+encodeURIComponent(query),exactSearch:false};
   }
   return { name: "Open " + mailbox.name, url: target.toString(), exactSearch: false };
 }

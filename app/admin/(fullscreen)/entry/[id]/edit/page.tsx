@@ -10,6 +10,7 @@ import CatalogueSuccessTransition from "@/components/admin/catalogue/CatalogueSu
 import { catalogueReturnUrl, requireCatalogueMutation } from "@/lib/admin/catalogue-mutations";
 import { missingRequiredGroups, newlyMissingGroups } from "@/lib/admin/required-tags";
 import StepDetails from "@/components/admin/catalogue/StepDetails";
+import {usePhotoGallery} from "@/components/admin/catalogue/usePhotoGallery";
 import StepTags from "@/components/admin/catalogue/StepTags";
 import EntryPreview from "@/components/admin/catalogue/EntryPreview";
 import CustomButton from "@/components/ui/CustomButton";
@@ -26,9 +27,6 @@ type EntryEditorState = {
   serialNumber: string;
   name: string;
   description: string;
-  imageFile: File | null;
-  imageUrl: string | null;
-  originalImageUrl: string | null;
   selectedTagIds: string[];
   status: "draft" | "published";
   isDirty: boolean;
@@ -55,17 +53,6 @@ async function updateDetails(payload: {
     body: JSON.stringify(payload),
   });
   await requireCatalogueMutation(response, "update", payload.entryId);
-}
-
-async function uploadImage(entryId: string, file: File) {
-  const formData = new FormData();
-  formData.append("entryId", entryId);
-  formData.append("image", file);
-  const response = await fetch("/api/admin/catalogue/image", {
-    method: "POST",
-    body: formData,
-  });
-  await requireCatalogueMutation(response, "image");
 }
 
 async function saveTags(payload: { entryId: string; tagIds: string[] }) {
@@ -98,6 +85,8 @@ export default function EditEntryPage({
   const { id } = use(params);
   const router = useRouter();
   const showAlert = useAlert();
+  const gallery=usePhotoGallery();
+  const cover=gallery.primary;
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const savingRef = useRef(false);
@@ -120,14 +109,12 @@ export default function EditEntryPage({
       .then((r) => r.json())
       .then((data) => {
         setOriginalTags(data.tagIds ?? []);
+        gallery.load(data.entry.gallery_base??{cover:data.entry.image_url??null,urls:[]});
         setState({
           entryId: data.entry.id,
           serialNumber: data.entry.serial_number,
           name: data.entry.name,
           description: data.entry.description ?? "",
-          imageFile: null,
-          imageUrl: data.entry.image_url,
-          originalImageUrl: data.entry.image_url,
           selectedTagIds: data.tagIds ?? [],
           status: data.entry.status,
           isDirty: false,
@@ -164,7 +151,7 @@ export default function EditEntryPage({
 
   /* Step-1 validation */
   const isStep1Valid =
-    state.serialNumber.trim() && state.name.trim() && state.imageUrl;
+    state.serialNumber.trim() && state.name.trim() && cover?.url;
 
   /* Resolve preview tags */
   const resolvedPreviewTags =
@@ -194,9 +181,7 @@ export default function EditEntryPage({
         description: state.description,
       });
 
-      if (state.imageFile) {
-        await uploadImage(state.entryId, state.imageFile);
-      }
+      await gallery.save(state.entryId);
 
       await saveTags({
         entryId: state.entryId,
@@ -209,7 +194,7 @@ export default function EditEntryPage({
       setStep(3);
     } catch (e) {
       console.error(e);
-      showAlert("Could not complete saving. Review the entry and retry; earlier changes may already be saved.","error");
+      showAlert(`Could not complete saving. ${e instanceof Error?e.message:"Review the entry and retry"}; earlier changes may already be saved.`,"error");
     } finally {
       savingRef.current = false;
       setSavingStep2(false);
@@ -240,21 +225,19 @@ export default function EditEntryPage({
                 serialNumber={state.serialNumber}
                 name={state.name}
                 description={state.description}
-                imageUrl={state.imageUrl}
-                photoAssist={<PhotoAssistPanel photo={state.imageFile} existingPhotoUrl={state.originalImageUrl} entryId={state.entryId} title={state.name} description={state.description} selectedTagIds={state.selectedTagIds} onApply={patch=>setState(previous=>previous?({...previous,name:patch.title??previous.name,description:patch.description??previous.description,selectedTagIds:[...new Set([...previous.selectedTagIds,...(patch.tagIds??[])])].filter(id=>!patch.removeTagIds?.includes(id)),isDirty:true}):previous)}/>}
+                imageUrl={cover?.url??null}
+                photoAssist={<PhotoAssistPanel photo={cover?.file??null} existingPhotoUrl={cover&&!cover.file?cover.url:null} entryId={state.entryId} title={state.name} description={state.description} selectedTagIds={state.selectedTagIds} onApply={patch=>setState(previous=>previous?({...previous,name:patch.title??previous.name,description:patch.description??previous.description,selectedTagIds:[...new Set([...previous.selectedTagIds,...(patch.tagIds??[])])].filter(id=>!patch.removeTagIds?.includes(id)),isDirty:true}):previous)}/>}
                 serialReadOnly
                 onChangeSerial={() => {}}
                 onChangeName={(v) => setState((p) => ({ ...p!, name: v }))}
                 onChangeDescription={(v) =>
                   setState((p) => ({ ...p!, description: v }))
                 }
-                onSelectImage={(file) =>
-                  setState((p) => ({
-                    ...p!,
-                    imageFile: file,
-                    imageUrl: URL.createObjectURL(file),
-                  }))
-                }
+                galleryPhotos={gallery.photos}
+                onStarPhoto={key=>{gallery.star(key);setState(p=>({...p!,isDirty:true}));}}
+                onRemovePhoto={key=>{gallery.remove(key);setState(p=>({...p!,isDirty:true}));}}
+                onMovePhoto={(key,direction)=>{gallery.move(key,direction);setState(p=>({...p!,isDirty:true}));}}
+                onSelectImage={async file=>{await gallery.add(file);setState(p=>({...p!,isDirty:true}));}}
               />
               </div>
               <div data-entry-actions className="shrink-0 flex items-center justify-between gap-2 border-t border-input-border pt-2">
@@ -334,7 +317,7 @@ export default function EditEntryPage({
                   serialNumber={state.serialNumber}
                   name={state.name}
                   description={state.description}
-                  imageUrl={state.imageUrl}
+                  imageUrl={cover?.url??null}
                   tags={resolvedPreviewTags}
                 />
                 </CatalogueSuccessTransition>
@@ -350,7 +333,7 @@ export default function EditEntryPage({
                   serialNumber={state.serialNumber}
                   name={state.name}
                   description={state.description}
-                  imageUrl={state.imageUrl}
+                  imageUrl={cover?.url??null}
                   tags={resolvedPreviewTags}
                 />
               </div>

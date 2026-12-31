@@ -8,7 +8,7 @@ const port=process.env.GAUR_SEO_TEST_PORT||"54322";
 const origin="http://127.0.0.1:"+port;
 const id="550e8400-e29b-41d4-a716-446655440001";
 const draft="550e8400-e29b-41d4-a716-446655440002";
-const row={id,serial_number:"QA-M12",name:"Fixture White Marble",description:"Fixture dark veins.",image_url:null,updated_at:"2026-01-01T00:00:00Z",entry_tags:[{tags:{id:"tag",name:"White",tag_groups:{name:"Color",icon:"palette"}}}]};
+const row={id,serial_number:"QA-M12",name:"Fixture White Marble",description:"Fixture dark veins.",image_url:"/og-image.jpg",catalogue_entry_gallery:{photo_urls:["/og-image.jpg","/image-placeholder.svg"]},updated_at:"2026-01-01T00:00:00Z",entry_tags:[{tags:{id:"tag",name:"White",tag_groups:{name:"Color",icon:"palette"}}}]};
 
 test("public catalogue HTML and canonical published stone detail work without JavaScript; drafts do not leak",{timeout:120000},async()=>{
  const calls=[];
@@ -32,7 +32,7 @@ test("public catalogue HTML and canonical published stone detail work without Ja
   const detail=await fetch(origin+"/catalogue/stone/"+id);assert.equal(detail.status,200);
   const page=await detail.text();assert.match(page,/<h1[^>]*>Fixture White Marble<\/h1>/);assert.match(page,/Fixture dark veins\./);
   assert.match(page,new RegExp('rel="canonical" href="https://gaurmarble.com/catalogue/stone/'+id+'"'));
-  assert.match(page,/"@type":"Product"/);assert.match(page,/"@type":"BreadcrumbList"/);
+  assert.match(page,/"@type":"Product"/);assert.match(page,/"image":\["\/og-image.jpg","\/image-placeholder.svg"\]/);assert.match(page,/"@type":"BreadcrumbList"/);
   assert.doesNotMatch(page,/"(offers|aggregateRating|review)":/);
   const gone=await fetch(origin+"/catalogue/stone/"+draft);assert.equal(gone.status,404);assert.doesNotMatch(await gone.text(),/Fixture White Marble/);
   const malformed=await fetch(origin+"/catalogue/stone/not-an-id");assert.equal(malformed.status,404);
@@ -52,6 +52,11 @@ test("public catalogue HTML and canonical published stone detail work without Ja
       });
       const p=await ctx.newPage();await p.goto(origin+"/catalogue/stone/"+id);
       const consent=p.getByRole("button",{name:"Necessary only"});await consent.waitFor({timeout:10000});await consent.click();
+      const viewer=p.getByRole("region",{name:"Fixture White Marble photo gallery"});
+      await viewer.getByRole("button",{name:"Show photo 2",exact:true}).click();
+      await viewer.getByRole("img",{name:"Fixture White Marble additional view 2",exact:true}).waitFor();
+      await viewer.getByRole("button",{name:"Next photo",exact:true}).click();
+      await viewer.getByRole("img",{name:"Fixture White Marble stone surface",exact:true}).waitFor();
       await p.getByRole("link",{name:"Shortlist and inquire"}).click();
       const drawer=p.getByRole("dialog",{name:/Stone shortlist/});await drawer.waitFor();
       await drawer.getByText("Fixture White Marble",{exact:true}).waitFor();

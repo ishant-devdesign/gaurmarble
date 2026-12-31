@@ -1,12 +1,17 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type SelectHTMLAttributes } from "react";
 import { Plus, X } from "lucide-react";
+import styles from "./GuideSelect.module.css";
 
 export const guideInput = "w-full min-w-0 rounded-2xl border border-input-border bg-input-background px-4 py-3 text-base text-black outline-none focus-visible:ring-2 focus-visible:ring-black/50";
 export const guideButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-input-background px-4 py-2.5 text-sm font-medium text-black hover:bg-input-border disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black";
 export const guidePrimary = guideButton + " !bg-black !text-white hover:!bg-neutral-800";
 export const guideIconButton = "inline-flex min-w-11 min-h-11 shrink-0 items-center justify-center rounded-full bg-input-background hover:bg-input-border disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black";
+
+export function GuideSelect({ className = "", ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select {...props} className={`${guideInput} ${styles.select} ${className}`}/>;
+}
 
 export function LabelField({ label, note, noteId, children }: { label: string; note?: string; noteId?:string; children: ReactNode }) {
   return <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-neutral-800">

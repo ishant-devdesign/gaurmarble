@@ -1,13 +1,11 @@
 "use client";
 import { useState } from "react";
 import { Copy, MessageCircle } from "lucide-react";
-import { quoteText, type QuoteItem } from "@/lib/inquiry/validation";
-
-type InquiryShare={name:string;email:string;phone?:string|null;message:string;quote_items?:QuoteItem[]|null};
+import { inquiryShareText, type InquiryShare } from "@/lib/inquiry/whatsapp-share";
 export default function WhatsAppInquiryShare({inquiry}:{inquiry:InquiryShare}){
   const [review,setReview]=useState(false);
   const [copied,setCopied]=useState(false);
-  const text=["Gaur Marble & Granite — Website inquiry",`Name: ${inquiry.name}`,`Email: ${inquiry.email}`,inquiry.phone?`Phone: ${inquiry.phone}`:"",inquiry.quote_items?.length?"Selected stones:\n"+quoteText(inquiry.quote_items):"",inquiry.message?"Project notes:\n"+inquiry.message:""].filter(Boolean).join("\n\n");
+  const text=inquiryShareText(inquiry);
   const url="https://wa.me/?text="+encodeURIComponent(text);
   return <section className="rounded-2xl bg-input-background p-4 space-y-3" aria-label="Share inquiry">
     <button type="button" aria-expanded={review} onClick={()=>setReview(!review)} className="flex gap-2 items-center rounded-full bg-black text-white px-4 py-2.5 font-medium text-sm"><MessageCircle size={17}/> {review?"Hide share preview":"Share via WhatsApp"}</button>

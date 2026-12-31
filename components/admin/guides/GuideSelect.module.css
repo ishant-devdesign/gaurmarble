@@ -1,0 +1,87 @@
+/* Native fallback preserves the platform's accessible picker, especially on phones. */
+.select {
+  appearance: none;
+  cursor: pointer;
+  min-height: 48px;
+  padding-inline-end: 2.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23171717' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 0.95rem center;
+  background-repeat: no-repeat;
+  background-size: 1.125rem;
+}
+.select:hover {
+  border-color: #aaa;
+}
+.select:disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+.select option {
+  background: #fff;
+  color: #171717;
+}
+
+/* Chrom(e/ium) and other supporting engines can theme the native popup itself.
+   No simulated listbox or interception of keyboard/mobile behaviour is needed. */
+@supports (appearance: base-select) {
+  .select, .select::picker(select) {
+    appearance: base-select;
+  }
+  .select {
+    background-image: none;
+    padding-inline-end: 1rem;
+    align-items: center;
+    gap: .75rem;
+  }
+  .select::picker-icon {
+    color: #525252;
+    transition: rotate .18s ease;
+  }
+  .select:open::picker-icon {
+    rotate: 180deg;
+  }
+  .select::picker(select) {
+    color: #171717;
+    background: #fff;
+    border: 1px solid var(--badge-stroke, #ddd);
+    border-radius: 1rem;
+    padding: .35rem;
+    margin-block: .35rem;
+    box-shadow: 0 12px 32px #0000001a;
+    max-block-size: min(20rem, 50dvh);
+    overflow-y: auto;
+  }
+  .select option {
+    min-height: 44px;
+    padding: .65rem .85rem;
+    border-radius: .75rem;
+    color: #171717;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: normal;
+  }
+  .select option:hover, .select option:focus-visible {
+    background: var(--input-background, #f0f0f0);
+  }
+  .select option:checked {
+    background: #171717;
+    color: #fff;
+  }
+  .select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .select::picker-icon {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .select {
+    appearance: auto;
+    background-image: none;
+  }
+}

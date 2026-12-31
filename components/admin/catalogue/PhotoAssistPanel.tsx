@@ -6,9 +6,12 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import StyledCheckbox from "@/components/ui/StyledCheckbox";
 import PhotoGuideDialog from "./PhotoGuideDialog";
 import WebPhotoAssist from "./WebPhotoAssist";
+import MaterialReferenceCard from "./MaterialReferenceCard";
+import MaterialSearchPanel from "./MaterialSearchPanel";
+import { appendMaterialNote, findMaterialReference, removeMaterialNote } from "@/lib/catalogue/material-reference";
 import {
   analysePhoto, approvedReferenceUrl, choosePhotoSource, candidateTags, describePhotoSource, descriptionVariant, loadAssistTags, visualAppearance,
-  suggestedTitle, suggestVisualTags, materialConflict, buildPhotoGuideQuestions, type GuideQuestion, type GuidedDraft, type PhotoAnalysis, type PhotoSource, type PhotoDescriptor, type TagGroup,
+  suggestedTitle, suggestVisualTags, materialConflict, selectedMaterialNames, buildPhotoGuideQuestions, type GuideQuestion, type GuidedDraft, type PhotoAnalysis, type PhotoSource, type PhotoDescriptor, type TagGroup,
 } from "@/lib/catalogue/photo-assist";
 
 export type PhotoAssistPatch = { title?: string; description?: string; tagIds?: string[]; removeTagIds?: string[] };
@@ -34,6 +37,17 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
   const [pending, setPending] = useState<PhotoSource | null>(null);
   const [error, setError] = useState("");
   const [groups, setGroups] = useState<TagGroup[]>([]);
+  const [approvedReferenceKey,setApprovedReferenceKey]=useState<string|null>(null);
+  const [confirmedApplications,setConfirmedApplications]=useState<{title:string;values:string[]}|null>(null);
+  // Material references may use a known selected type without scanning a
+  // photo. This reads only the existing local taxonomy; no external fetch.
+  useEffect(()=>{
+    const request=new AbortController();
+    void loadAssistTags(request.signal).then(value=>{
+      if(!request.signal.aborted)setGroups(old=>old.length?old:value);
+    }).catch(()=>{});
+    return ()=>request.abort();
+  },[]);
   const [descriptionDraft, setDescriptionDraft] = useState<{ source: PhotoSource | null; title: string; tags: string; value: string; index: number; usedPhoto: boolean; warning: string } | null>(null);
   const [descriptionLoading, setDescriptionLoading] = useState(false);
   const [guide, setGuide] = useState<{source:PhotoSource|null; questions:GuideQuestion[]; groups:TagGroup[]; visual?:PhotoDescriptor; fromDescription:boolean}|null>(null);
@@ -52,6 +66,23 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
   const tagSignature = [...selectedTagIds].sort().join(",");
   const draftForSource = descriptionDraft?.source === source ? descriptionDraft : null;
   const draftCurrent = draftForSource?.title === title && draftForSource.tags === tagSignature ? draftForSource : null;
+  const reference=findMaterialReference(title,selectedMaterialNames(selectedTagIds,groups),materialConflict(title,selectedTagIds,groups));
+  const included=!!reference&&!!(draftCurrent?.value??description).includes(reference.reference.publicNote);
+  const currentUses=confirmedApplications?.title===title?confirmedApplications.values:[];
+  function makeDescription(known:TagGroup[],index:number,visual?:PhotoDescriptor){
+    const match=findMaterialReference(title,selectedMaterialNames(selectedTagIds,known),materialConflict(title,selectedTagIds,known));
+    const value=descriptionVariant(title,selectedTagIds,known,index,visual,currentUses);
+    return match?.reference.key===approvedReferenceKey?appendMaterialNote(value,match):value;
+  }
+  function toggleReference(){
+    if(!reference||reference.basis!=="confirmed-type"||!title.trim())return;
+    const base=draftCurrent?.value??(description.trim()||descriptionVariant(title,selectedTagIds,groups,0,current?.descriptor,currentUses));
+    if(!base)return;
+    setApprovedReferenceKey(included?null:reference.reference.key);
+    setDescriptionDraft({source,title,tags:tagSignature,
+      value:included?removeMaterialNote(base,reference):appendMaterialNote(base,reference),
+      index:draftCurrent?.index??0,usedPhoto:draftCurrent?.usedPhoto??false,warning:draftCurrent?.warning??""});
+  }
 
   function promptGuide(known:TagGroup[],visual:PhotoDescriptor|undefined, fromDescription:boolean, force=false) {
     if (!force && lastGuidedSource.current===source && !materialConflict(title,selectedTagIds,known)) return false;
@@ -117,7 +148,7 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
       setGroups(known);
       if (promptGuide(known,visual,true,forceGuide)) return;
       if(!title.trim()) { setError("Enter a verified name or choose the visual title suggestion to draft a description."); return; }
-      setDescriptionDraft({ source, title, tags: tagSignature, value: descriptionVariant(title, selectedTagIds, known, index, visual), index, usedPhoto: !!visual, warning });
+      setDescriptionDraft({ source, title, tags: tagSignature, value: makeDescription(known,index,visual), index, usedPhoto: !!visual, warning });
     } finally {
       if (descriptionController.current === request) setDescriptionLoading(false);
     }
@@ -125,12 +156,14 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
 
   function acceptGuide(draft:GuidedDraft){
     if(guide?.source!==source)return;
+    setApprovedReferenceKey(draft.reviewedReferenceKey??null);
+    setConfirmedApplications(draft.confirmedApplications?.length?{title:draft.title,values:draft.confirmedApplications}:null);
     onApply({title:draft.title,description:draft.description,tagIds:draft.tagIds,removeTagIds:draft.removeTagIds});
     setGuide(null);
   }
   function skipGuide(){
     if(guide?.fromDescription && title.trim()){
-      const value=descriptionVariant(title,selectedTagIds,guide.groups,0,guide.visual);
+      const value=makeDescription(guide.groups,0,guide.visual);
       setDescriptionDraft({source,title,tags:tagSignature,value,index:0,usedPhoto:!!guide.visual,warning:""});
     }
     setGuide(null);
@@ -237,9 +270,11 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
       <div className="border-t border-input-border pt-3 space-y-2">
         <h4 className="text-sm font-medium">Description helper</h4>
         {materialConflict(title,selectedTagIds,groups)&&<p role="status" className="text-sm text-amber-800">The stone name and selected type disagree. Confirm or change the stone type before applying a description.</p>}
-        <p className="text-sm text-neutral-600">Writes a customer-facing description from the stone’s visible appearance and confirmed title and tags. Review and edit before saving; it does not invent specifications.</p>
+        <p className="text-sm text-neutral-600">Writes a customer-facing description from the stone’s meaningful visible features, confirmed details and intended applications. Review and edit before saving; it does not invent specifications or installation suitability.</p>
         <button type="button" className={secondary + " flex gap-2 items-center justify-center w-full lg:w-fit"} disabled={(!title.trim()&&!source) || descriptionLoading || busy} onClick={()=>void generateDescription()}><RefreshCw size={15} /> {descriptionLoading ? "Preparing…" : draftForSource ? "Regenerate description" : "Draft description"}</button>
         {(source||title.trim()) && <button type="button" className={secondary+" w-full lg:w-fit"} disabled={descriptionLoading||busy} onClick={()=>void generateDescription(true)}>Answer quick questions</button>}
+        {reference&&<MaterialReferenceCard key={reference.reference.key+reference.basis} match={reference} included={included} onToggle={toggleReference} canInclude={!!title.trim()}/>}
+        {!reference&&!materialConflict(title,selectedTagIds,groups)&&<p className="text-xs text-neutral-600">Confirm a known stone type to see a brief, sourced material reference. Trade names alone do not verify material identity.</p>}
         {draftForSource && <div className="space-y-2 rounded-2xl bg-white p-3">
           <p className="text-xs text-neutral-600">{draftForSource.usedPhoto ? "Based on current photo and confirmed details" : "Based on confirmed details only"}</p>
           {!draftCurrent && <p className="text-xs text-amber-800" role="status">The title or tags changed. Regenerate to update this draft before applying it.</p>}
@@ -248,9 +283,10 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
           <button type="button" className={primary} disabled={!draftCurrent} onClick={() => { if (draftCurrent) onApply({ description: draftCurrent.value }); }}>{description.trim() ? "Replace description with draft" : "Use this description"}</button>
         </div>}
       </div>
+      <MaterialSearchPanel key={title+":"+tagSignature} title={title} description={description} selectedTagIds={selectedTagIds} groups={groups} onApply={onApply}/>
       <WebPhotoAssist source={source} onApply={onApply} selectedTagIds={selectedTagIds}/>
       <p className="lg:hidden text-xs text-neutral-600">Local analysis stays on this device. Photos are uploaded only when you save/publish or explicitly choose the optional web lookup.</p>
-      {guide&&guide.source===source&&<PhotoGuideDialog questions={guide.questions} title={title} selectedTagIds={selectedTagIds} groups={guide.groups} visual={guide.visual} onApply={acceptGuide} onSkip={skipGuide}/>}
+      {guide&&guide.source===source&&<PhotoGuideDialog questions={guide.questions} title={title} selectedTagIds={selectedTagIds} groups={guide.groups} visual={guide.visual} previousApplications={currentUses} onApply={acceptGuide} onSkip={skipGuide}/>}
     </section>
   );
 }

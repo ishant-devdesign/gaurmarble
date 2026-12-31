@@ -7,7 +7,7 @@ import { GuideBlocks } from "@/components/public/guides/GuideBlocks";
 import { safeGuideImage, safeGuideLink } from "@/lib/guides/links";
 import { GuidePhotoField } from "@/components/admin/guides/GuidePhotoPicker";
 import { BlockChooser, GuideBlockEditor, newGuideBlock } from "@/components/admin/guides/GuideBlockEditor";
-import { guideButton, guideIconButton, guideInput, guidePrimary, TextField } from "@/components/admin/guides/GuideFields";
+import { guideButton, guideIconButton, guideInput, guidePrimary, GuideSelect, TextField } from "@/components/admin/guides/GuideFields";
 import { GUIDE_LIMITS, type GuideDocument, type GuideBlockType, type GuideStatus, suggestedGuideSlug, validateGuideDocument } from "@/lib/admin/guide-validation";
 import AdminRouteSkeleton from "@/components/admin/AdminRouteSkeleton";
 
@@ -258,9 +258,9 @@ export default function GuidesClient() {
       <div className="flex flex-col sm:flex-row gap-2">
         <label className="flex items-center gap-2 min-w-0 flex-1"><Search size={20} aria-hidden className="text-neutral-600 shrink-0"/><input className={guideInput} value={q} maxLength={120} aria-label="Search guides" placeholder="Search guide titles, slugs or categories…"
           onChange={e => { setQuery(e.target.value); setPage(1); setLoading(true); }}/></label>
-        <select className={guideInput + " sm:!w-auto"} aria-label="Filter guide status" value={filter} onChange={e => { setFilter(e.target.value as "all" | GuideStatus); setPage(1); setLoading(true); }}>
+        <GuideSelect className="sm:!w-auto" aria-label="Filter guide status" value={filter} onChange={e => { setFilter(e.target.value as "all" | GuideStatus); setPage(1); setLoading(true); }}>
           <option value="all">All guides</option><option value="draft">Drafts</option><option value="published">Published</option>
-        </select>
+        </GuideSelect>
       </div>
       {error && <p role="alert" className="bg-rose-50 text-rose-800 rounded-2xl p-3 text-sm">{error}</p>}
       <div className="flex-1 min-h-0 overflow-y-auto">

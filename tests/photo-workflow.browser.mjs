@@ -30,6 +30,7 @@ const tags=[
  {id:"group-finish",name:"Finish",icon:"tag",tags:[{id:"polished",name:"Polished"}]},
  {id:"group-thickness",name:"Thickness",icon:"tag",tags:[{id:"thick",name:"20 mm"}]},
  {id:"group-pattern",name:"Pattern",icon:"tag",tags:[{id:"uniform",name:"Uniform"}]},
+ {id:"group-application",name:"Application",icon:"tag",tags:[{id:"floor",name:"Flooring"},{id:"wall",name:"Wall cladding"}]},
 ].map(group=>({...group,slug:group.id,is_system:true,tags:group.tags.map(t=>({...t,slug:t.id}))}));
 const stored="https://afbsvfbbbllhvtskrpus.supabase.co/storage/v1/object/public/catalogue-images/catalogue/entry/current.jpg";
 const other="https://afbsvfbbbllhvtskrpus.supabase.co/storage/v1/object/public/catalogue-images/catalogue/other/photo.jpg";
@@ -43,7 +44,8 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
  const {chromium}=await import(process.env.GAUR_PLAYWRIGHT_MODULE);
  const browser=await chromium.launch({executablePath:process.env.GAUR_CHROMIUM_PATH||"/tmp/chromium",headless:true,ignoreDefaultArgs:["--disable-dev-shm-usage"],args:["--no-sandbox","--disable-background-networking","--disable-gpu"]});
  const png=await sharp({create:{width:500,height:500,channels:3,background:{r:199,g:174,b:146}}}).png().toBuffer();
- const changes=[];let firstUpdateError=true;const remoteReads=[];
+ const secondPng=await sharp({create:{width:480,height:510,channels:3,background:{r:214,g:202,b:190}}}).png().toBuffer();
+ const changes=[];const materialRequests=[];let firstUpdateError=true;let uploadSequence=0;const remoteReads=[];
  try{
   for(let i=0;i<120;i++){try{if((await fetch(origin+"/favicon.ico")).ok)break;}catch{}await new Promise(r=>setTimeout(r,250));}
   async function context(reducedMotion,mobile=false){
@@ -65,6 +67,10 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
     if(path===`/api/admin/catalogue/${editId}`)return answer({entry:existing,tagIds:["onyx","polished","thick"]});
     if(path==="/api/admin/catalogue/check-serial")return answer({exists:false});
     if(path==="/api/admin/catalogue/list")return answer({entries:[{...existing,tags:[]}],totalCount:1,totalPages:1});
+    if(path==="/api/admin/catalogue/material-search"){
+      materialRequests.push({body:request.postData(),consent:request.headers()["x-gaur-material-consent"]});
+      return answer({results:[{id:1,title:"Fixture Marble",snippet:"Marble is used in flooring and wall cladding.",href:"https://en.wikipedia.org/?curid=1"}]});
+    }
     if(path.startsWith("/api/admin/catalogue/")&&request.method()==="POST"){
       const stage=path.split("/").at(-1);let data;try{data=request.postDataJSON();}catch{data=null;}
       changes.push({stage,data});
@@ -72,6 +78,8 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
       if(stage==="update")return answer({entry:{id:data.entryId}});
       if(stage==="draft")return answer({draft:{id:newId}});
       if(stage==="image")return answer({imageUrl:stored});
+      if(stage==="upload")return answer({imageUrl:stored.replace("current.jpg",`gallery-fixture-${++uploadSequence}.jpg`)});
+      if(stage==="gallery")return answer({success:true,photoUrls:data.photoUrls,imageUrl:data.photoUrls[0]});
       if(stage==="tags"||stage==="publish")return answer({success:true});
     }
     return route.continue();
@@ -94,15 +102,26 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
   await guide.getByRole("button",{name:"Marble",exact:true}).click();
   await guide.getByRole("button",{name:"Continue"}).click();
   await guide.getByRole("heading",{name:/Which colour/}).waitFor();
-  assert.equal(await guide.getByText("Question 2 of 2",{exact:true}).count(),1);
+  assert.equal(await guide.getByText("Question 2 of 3",{exact:true}).count(),1);
   await guide.getByRole("button",{name:"Beige",exact:true}).click();
+  await guide.getByRole("button",{name:"Continue"}).click();
+  await guide.getByRole("heading",{name:/Where is this stone intended/}).waitFor();
+  await guide.getByRole("button",{name:"Flooring",exact:true}).click();
+  await guide.getByRole("button",{name:"Wall cladding",exact:true}).click();
+  assert.equal(await guide.getByRole("button",{name:"Flooring",exact:true}).getAttribute("aria-pressed"),"true");
   await guide.getByLabel("Optional notes for the public description").fill("Confirmed by owner.");
   await guide.getByRole("button",{name:"Review draft"}).click();
   await guide.getByRole("heading",{name:"Review the draft"}).waitFor();
   console.log("Edit guided answer entered; review opened");
   assert.equal(await guide.getByRole("textbox",{name:"Draft title",exact:true}).inputValue(),"Mango Marble");
+  const reference=guide.getByRole("region",{name:"Material reference"});
+  await reference.waitFor();
+  assert.ok(await reference.getByRole("button",{name:"Include general material note in draft"}).isDisabled());
+  assert.equal(await reference.getByRole("link",{name:"Natural Stone Institute"}).getAttribute("href"),"https://www.naturalstoneinstitute.org/designprofessionals/varieties/marble/");
+  await reference.getByRole("checkbox",{name:/I reviewed the source/}).check();
+  await reference.getByRole("button",{name:"Include general material note in draft"}).click();
   const description=await guide.getByRole("textbox",{name:"Draft description",exact:true}).inputValue();
-  assert.match(description,/beige/);assert.match(description,/Confirmed by owner/);assert.match(description,/Mango Marble/);assert.doesNotMatch(description,/onyx/i);
+  assert.match(description,/Natural Stone Institute/);assert.match(description,/flooring and wall cladding/);assert.match(description,/beige/i);assert.match(description,/Confirmed by owner/);assert.match(description,/Mango Marble/);assert.doesNotMatch(description,/onyx/i);
   await guide.getByRole("button",{name:"Apply reviewed answers"}).click();
   console.log("Applied reviewed answers");
   await guide.waitFor({state:"hidden"});
@@ -120,7 +139,15 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
   await p.getByRole("button",{name:"Remove suggested tag Uniform"}).click();
   await p.getByRole("button",{name:"Apply suggested tag Uniform"}).waitFor();
   await p.getByRole("button",{name:"Apply suggested tag Uniform"}).click();
-  assert.equal(changes.length,0,"photo analysis and guide must not write");
+  const search=p.getByRole("region",{name:"Stone name reference search"});
+  assert.equal(await search.getByRole("button",{name:"Search stone name"}).isDisabled(),true);
+  await search.getByRole("checkbox",{name:/Only this stone name/}).check();
+  await search.getByRole("button",{name:"Search stone name"}).click();
+  await search.getByRole("link",{name:"Fixture Marble"}).waitFor();
+  await search.getByRole("button",{name:"Review this reference"}).click();
+  assert.ok(await search.getByRole("button",{name:"Apply my reviewed research"}).isDisabled());
+  assert.deepEqual(materialRequests,[{body:"Mango Marble",consent:"search-stone-name"}]);
+  assert.equal(changes.length,0,"photo analysis, name research and guide must not write");
   console.log("Visual suggestions reviewed without writes");
   await p.getByRole("button",{name:"Next",exact:true}).click();
   await p.getByText("Step 2 of 3 · Classification",{exact:true}).waitFor();
@@ -159,8 +186,19 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
   const n=create.page;
   await n.goto(origin+"/admin/entry/new");
   await n.getByLabel("Serial Number",{exact:true}).fill("TEST-NEW");
-  await n.locator('input[type="file"]').first().setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:png});
-  await n.getByRole("button",{name:"Save",exact:true}).click();
+  await n.locator('input[type="file"]').first().setInputFiles([{name:"fixture.png",mimeType:"image/png",buffer:png},{name:"second.png",mimeType:"image/png",buffer:secondPng}]);
+  const cropDialog=n.getByRole("dialog",{name:"Adjust your photo"});
+  await cropDialog.getByText("1 more photo to review.",{exact:false}).waitFor();
+  await cropDialog.getByRole("button",{name:"Save",exact:true}).click();
+  await cropDialog.getByText("1 more photo to review.",{exact:false}).waitFor({state:"hidden"});
+  await cropDialog.getByRole("button",{name:"Save",exact:true}).click();
+  await cropDialog.waitFor({state:"hidden"});
+  const gallery=n.getByRole("region",{name:"Stone gallery"});
+  await gallery.getByText("2 of 6",{exact:true}).waitFor();
+  const secondThumb=await gallery.getByRole("img",{name:"Stone photo 2"}).getAttribute("src");
+  await gallery.getByRole("button",{name:"Use photo 2 as card photo",exact:true}).click();
+  assert.equal(await gallery.getByRole("img",{name:"Stone photo 1"}).getAttribute("src"),secondThumb);
+  assert.equal(changes.filter(change=>change.stage==="upload").length,0,"choosing and starring photos stays local");
   await n.getByRole("button",{name:"Suggest from photo",exact:true}).click();
   const newGuide=n.getByRole("dialog",{name:"Quick stone details"});
   await newGuide.waitFor();
@@ -180,7 +218,9 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
   assert.ok(n.url().endsWith("/new"),"reduced motion also waits for Done");
   await n.getByRole("button",{name:"Done",exact:true}).click();
   await n.waitForURL(`**/admin/inventory?recent=${newId}`,{timeout:30000});
-  assert.deepEqual(changes.slice(start).map(c=>c.stage),["draft","image","tags","publish"]);
+  assert.deepEqual(changes.slice(start).map(c=>c.stage),["draft","upload","upload","gallery","tags","publish"]);
+  const gallerySave=changes.slice(start).find(change=>change.stage==="gallery").data;
+  assert.equal(gallerySave.photoUrls.length,2);assert.match(gallerySave.photoUrls[0],/gallery-fixture-1.jpg$/);
   assert.ok(remoteReads.every(r=>r.method==="GET"&&r.body===null));
   assert.ok(authRequests.some(r=>r.p_session_id===sessionId));
   await create.ctx.close();
@@ -254,7 +294,7 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
   await phone.getByRole("button",{name:"Done",exact:true}).waitFor();
   await phone.getByRole("button",{name:"Done",exact:true}).click();
   await phone.waitForURL(`**/admin/inventory?recent=${newId}`,{timeout:30000});
-  assert.deepEqual(changes.slice(beforePhoneSave).map(call=>call.stage),["draft","image","tags","publish"]);
+  assert.deepEqual(changes.slice(beforePhoneSave).map(call=>call.stage),["draft","upload","gallery","tags","publish"]);
 
   // Existing phone entry is still editable without replacing its image.
   await phone.setViewportSize({width:390,height:844});

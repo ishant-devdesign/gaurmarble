@@ -83,7 +83,15 @@ test("authenticated browser inbox: accepted Gmail reference, legacy/Zoho fallbac
   await page.getByText(/Gmail opens the configured mailbox/).waitFor();
   assert.equal(await gmail.getAttribute("href"),"https://mail.google.com/mail/?authuser=fixture%40gmail.com#search/rfc822msgid%3Areal-admin%40fixture.invalid");
   assert.equal(await gmail.getAttribute("rel"),"noopener noreferrer");
-  assert.equal(await page.getByRole("link",{name:"Compose new reply"}).getAttribute("href"),"mailto:customer@example.invalid");
+  assert.match(await page.getByRole("link",{name:"Reply in Gmail"}).getAttribute("href"),/^\/api\/admin\/messages\/gmail-thread\?id=/);
+  // The fixture mailbox is deliberately not the authorized production mailbox.
+  // The protected route must redirect to exact Gmail search WITHOUT accessing IMAP.
+  const directUrl="http://127.0.0.1:54322/api/admin/messages/gmail-thread?id="+id;
+  assert.equal((await fetch(directUrl,{redirect:"manual"})).status,401);
+  const cross=await fetch(directUrl,{headers:{cookie,"sec-fetch-site":"cross-site"},redirect:"manual"});assert.equal(cross.status,403);
+  const reply=await fetch(directUrl,{headers:{cookie,"sec-fetch-site":"same-origin"},redirect:"manual"});
+  assert.equal(reply.status,303);assert.equal(reply.headers.get("location"),await gmail.getAttribute("href"));
+
   await page.getByText("Message-ID reference",{exact:true}).click();
   await page.getByText("<real-admin@fixture.invalid>",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Share via WhatsApp"}).click();
@@ -99,7 +107,8 @@ test("authenticated browser inbox: accepted Gmail reference, legacy/Zoho fallbac
   message.notification_mailbox_provider="zoho_in";settings.system_email=email;
   await show();
   assert.equal(await page.getByRole("link",{name:"Open Zoho Mail"}).getAttribute("href"),"https://mail.zoho.in/");
-  assert.equal(await page.getByRole("link",{name:"Search for notification in Gmail"}).count(),0);
+  assert.equal(await page.getByRole("link",{name:"Reply in Gmail"}).count(),0);
+  assert.equal(await page.getByRole("link",{name:"Compose new email"}).getAttribute("href"),"mailto:customer@example.invalid");
   assert.equal(await page.getByRole("button",{name:"Copy Message-ID"}).count(),1);
   message.notification_message_id=null;message.notification_mailbox_provider=null;message.notification_status=null;
   await show();
@@ -108,6 +117,11 @@ test("authenticated browser inbox: accepted Gmail reference, legacy/Zoho fallbac
   assert.equal(await page.getByRole("button",{name:"Copy expected subject"}).count(),1);
   assert.equal(await page.getByRole("button",{name:"Copy Message-ID"}).count(),0);
   assert.equal(await page.getByText("fixture-secret",{exact:true}).count(),0);
+  settings.system_email="fixture@gmail.com";settings.smtp_host="smtp.gmail.com";
+  await show();
+  const fallback=page.getByRole("link",{name:"Find inquiry in Gmail"});
+  await fallback.waitFor();
+  assert.match(decodeURIComponent(new URL(await fallback.getAttribute("href")).hash),/subject:"New Contact Message from Fixture Customer" "customer@example.invalid"/);
   message.notification_status="failed";
   await show();
   await page.getByText("No accepted email reference is recorded.",{exact:false}).waitFor();

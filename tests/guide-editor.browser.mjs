@@ -80,6 +80,10 @@ test("guide studio phone flow: real protected API, native blocks, preview, expli
     page.on("response",async res=>{if(res.url().endsWith("/api/admin/guides")&&res.request().method()==="POST")logs+=`\nSAVE ${res.status()}: ${await res.text()}`;});
     await page.goto(origin+"/admin/guides");
     await page.getByRole("heading",{name:"Guide Studio",exact:true}).waitFor({timeout:30000});
+    const statusSelect=page.getByRole("combobox",{name:"Filter guide status",exact:true});
+    await statusSelect.waitFor();
+    assert.equal(await statusSelect.evaluate(el=>el.tagName),"SELECT");
+    assert.notEqual(await statusSelect.evaluate(el=>getComputedStyle(el).appearance),"auto");
     await page.getByRole("button",{name:"New guide",exact:true}).click();
     await page.getByLabel("Title",{exact:true}).fill("Fixture Stone Guide");
     assert.equal(await page.getByLabel("URL slug",{exact:true}).inputValue(),"fixture-stone-guide");
@@ -88,7 +92,12 @@ test("guide studio phone flow: real protected API, native blocks, preview, expli
     console.log("Guide fields and generated slug ready");
     await page.getByLabel("Paragraph",{exact:true}).fill("Local fixture article, no production data.");
     const select=page.getByLabel("Block type",{exact:true});
+    assert.equal(await select.evaluate(el=>el.tagName),"SELECT");
+    assert.notEqual(await select.evaluate(el=>getComputedStyle(el).appearance),"auto");
+    await select.focus();
+    assert.equal(await select.evaluate(el=>el===document.activeElement),true);
     await select.selectOption("checklist");
+    assert.equal(await select.inputValue(),"checklist");
     await page.getByRole("button",{name:"Add block",exact:true}).click();
     await page.getByLabel("Checklist item 1",{exact:true}).fill("Check the slab");
     await page.getByRole("button",{name:"Move block 2 up",exact:true}).click();

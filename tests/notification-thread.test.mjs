@@ -94,3 +94,11 @@ test("database reference write failure still returns the SMTP ID for final retry
   assert.equal(missing.reference.notification_message_id,null);
   assert.equal(notificationThreadLink(missing.reference.notification_mailbox_provider,missing.reference.notification_message_id).exactSearch,false);
 });
+
+test("legacy Gmail lookup targets the configured account and expected email, never a fabricated thread",()=>{
+ const link=notificationThreadLink("gmail",null,"team@gmail.com",{subject:"New Contact Message from Fixture Customer",customerEmail:"customer@example.invalid",createdAt:"2026-12-31T20:00:00Z"});
+ assert.equal(link.name,"Find inquiry in Gmail");assert.equal(link.exactSearch,false);
+ const url=new URL(link.url);assert.equal(url.searchParams.get("authuser"),"team@gmail.com");
+ assert.equal(decodeURIComponent(url.hash),'#search/subject:"New Contact Message from Fixture Customer" "customer@example.invalid" after:2026/12/30 before:2027/01/03');
+ assert.equal(notificationThreadLink("gmail",null,"team@gmail.com",{subject:"New",customerEmail:"bad\r\n@example.invalid"}).name,"Open Gmail");
+});

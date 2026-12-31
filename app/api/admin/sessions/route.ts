@@ -12,6 +12,7 @@ export async function GET(){
   await service.rpc("gaur_cleanup_admin_sessions");
   let query=service.from("admin_login_sessions")
     .select("session_id,user_id,email,device,browser,operating_system,ip_address,city,region,country,login_at,first_seen_at,last_active_at,ended_at,end_reason")
+    .or(`ended_at.is.null,ended_at.gt.${new Date(Date.now()-24*60*60*1000).toISOString()}`)
     .order("last_active_at",{ascending:false}).limit(200);
   if(!owner)query=query.eq("user_id",user.id);
   const {data,error}=await query;
