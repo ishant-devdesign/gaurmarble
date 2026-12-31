@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { AdminAuthError,getVerifiedAdminContext } from "@/lib/supabase/auth";
+import { isSameOriginMutation } from "@/lib/security/same-origin";
 import { uuidPattern } from "@/lib/admin/inventory";
 const headers={"Cache-Control":"private, no-store"};
 export async function POST(req:Request){
  try{
-  const {service,sessionId,user}=await getVerifiedAdminContext();
+  if(!isSameOriginMutation(req))return NextResponse.json({error:"Invalid origin"},{status:403,headers});
   const body=await req.json();
+  const {service,sessionId,user}=await getVerifiedAdminContext({allowLocked:body?.sessionId==="current"});
   const target=body?.sessionId==="current"?sessionId:body?.sessionId;
   if(typeof target!=="string"||!uuidPattern.test(target))return NextResponse.json({error:"Invalid session"},{status:400,headers});
   const endCurrent=body?.sessionId==="current";

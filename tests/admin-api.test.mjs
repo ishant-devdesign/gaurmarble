@@ -8,7 +8,7 @@ import { once } from "node:events";
 const id="550e8400-e29b-41d4-a716-446655440000", tag="550e8400-e29b-41d4-a716-446655440001";
 const email="admin@example.invalid";
 const sessionId="550e8400-e29b-41d4-a716-446655440099", otherSession="550e8400-e29b-41d4-a716-446655440098";
-let active=true, isOwner=false;
+let active=true, isOwner=false, deviceRow=null;
 const user={id,aud:"authenticated",role:"authenticated",email,created_at:"2026-01-01T00:00:00Z",app_metadata:{},user_metadata:{}};
 const encode=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
 const token=`${encode({alg:"HS256",typ:"JWT"})}.${encode({sub:id,email,session_id:sessionId,role:"authenticated",exp:Math.floor(Date.now()/1000)+3600})}.ZHVtbXk`;
@@ -25,6 +25,13 @@ const fixture=createServer(async(req,res)=>{
  if(url.pathname==="/auth/v1/user") return send(user);
  if(url.pathname==="/auth/v1/verify"||url.pathname==="/auth/v1/token") return send(authSession);
  if(url.pathname==="/auth/v1/logout") return send({},204);
+ if(url.pathname==="/rest/v1/admin_device_unlock"){
+   if(req.method==="GET")return send(deviceRow?[deviceRow]:[]);
+   let raw="";for await(const chunk of req)raw+=chunk;
+   const body=JSON.parse(raw);
+   if(req.method==="POST"){deviceRow={enabled:false,dismissed:false,pin_attempts:0,lock_version:0,...body};return send(deviceRow);}
+   if(req.method==="PATCH"){Object.assign(deviceRow,body);return send(deviceRow);}
+ }
  if(url.pathname==="/rest/v1/rpc/gaur_record_admin_session"){
    let raw="";for await(const chunk of req)raw+=chunk;
    const body=JSON.parse(raw);records.push({path:url.pathname,body});
@@ -86,14 +93,17 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
     return [r.status,await r.json()];
   };
   assert.equal((await api("/api/admin/sessions/current"))[0],200);
+  const setup=await api("/api/admin/device-unlock");assert.equal(setup[0],200);assert.equal(setup[1].enabled,false);assert.equal(setup[1].dismissed,false);
+  const skipped=await api("/api/admin/device-unlock",{action:"skip"});assert.equal(skipped[0],200);assert.equal(skipped[1].dismissed,true);assert.equal(skipped[1].enabled,false);
+  assert.equal((await api("/api/admin/sessions/current"))[0],200);
   const normalSessions=await api("/api/admin/sessions");assert.equal(normalSessions[0],200);assert.equal(normalSessions[1].role,"admin");assert.equal(normalSessions[1].sessions.length,1);assert.equal(normalSessions[1].sessions[0].current,true);
   isOwner=true;const ownerSessions=await api("/api/admin/sessions");assert.equal(ownerSessions[1].role,"owner");assert.equal(ownerSessions[1].sessions.length,2);isOwner=false;
   assert.equal((await api("/api/admin/sessions/end",{sessionId}))[0],400);
   // Real callback route, synthetic GoTrue verify response, no actual email or OTP.
   const callback=await fetch("http://127.0.0.1:54322/api/admin/auth/callback?token_hash=synthetic",{redirect:"manual"});
-  assert.equal(callback.status,307);assert.match(callback.headers.get("location"),/\/admin\/inventory$/);assert.match(callback.headers.get("set-cookie")??"",/sb-127-auth-token/);
+  assert.equal(callback.status,307);assert.match(callback.headers.get("location"),/\/admin\/device-setup$/);assert.match(callback.headers.get("set-cookie")??"",/sb-127-auth-token/);
   const pkce=await fetch("http://127.0.0.1:54322/api/admin/auth/callback?code=synthetic",{redirect:"manual",headers:{cookie:`sb-127-auth-token-code-verifier=base64-${encode("fixture-verifier")}`}});
-  assert.equal(pkce.status,307);assert.match(pkce.headers.get("location"),/\/admin\/inventory$/);assert.match(pkce.headers.get("set-cookie")??"",/sb-127-auth-token/);
+  assert.equal(pkce.status,307);assert.match(pkce.headers.get("location"),/\/admin\/device-setup$/);assert.match(pkce.headers.get("set-cookie")??"",/sb-127-auth-token/);
 
   const [status,data]=await api("/api/admin/settings/get"); assert.equal(status,200);assert.equal(data.settings.provider,"zoho");assert.ok(!("email_app_password" in data.settings));assert.equal(data.settings.system_email,email);
   assert.equal((await api("/api/admin/settings/update",{...settings,email_app_password:"",provider:"zoho"}))[0],403);

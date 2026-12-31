@@ -15,7 +15,7 @@ export default function SessionGate({children}:{children:React.ReactNode}){
     if(res.status===401||res.status===403){
      ended.current=true;setVerification("ended");
      await clearLocalLogin();window.location.replace("/admin");
-    }else if(res.status===423)setVerification("ok");
+    }else if(res.status===423){setVerification("ok");window.dispatchEvent(new Event("gmg:device-settings"));}
     else if(!res.ok)setVerification("unavailable");
     else setVerification("ok");
    }catch{if(timedOut||!controller.signal.aborted)setVerification("unavailable");}

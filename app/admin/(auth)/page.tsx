@@ -102,7 +102,8 @@ export default function AdminAuthPage() {
         try {
           const result=await fetch("/api/admin/sessions/current",{cache:"no-store"});
           if(!isMounted)return;
-          if(result.ok){window.location.replace("/admin/inventory");return;}
+          if(result.status===423){window.location.replace("/admin/unlock");return;}
+          if(result.ok){window.location.replace("/admin/device-setup");return;}
           if(result.status===401||result.status===403)await supabase.auth.signOut({scope:"local"});
           else showAlert("Login verification unavailable. Please try again.","error");
         }catch{showAlert("Unable to verify this login. Please try again.","error");}
@@ -186,7 +187,7 @@ export default function AdminAuthPage() {
       }
 
       setStatus("checking");
-      window.location.replace("/admin/inventory");
+      window.location.replace("/admin/device-setup");
     } catch (err: any) {
       console.error("verify token failed", err);
       setStatus("error");

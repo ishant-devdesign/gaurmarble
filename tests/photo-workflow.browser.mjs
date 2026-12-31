@@ -19,6 +19,7 @@ const fixture=createServer(async(req,res)=>{
  const url=new URL(req.url,dbOrigin);const send=(data,status=200)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(data));};
  if(url.pathname==="/auth/v1/user")return send(user);
  if(url.pathname==="/auth/v1/verify"||url.pathname==="/auth/v1/token")return send(auth);
+ if(url.pathname==="/rest/v1/admin_device_unlock")return send([]);
  if(url.pathname==="/rest/v1/rpc/gaur_record_admin_session"){let raw="";for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);authRequests.push(body);return send(body.p_session_id===sessionId&&body.p_user_id===userId);}
  if(url.pathname==="/rest/v1/admin_owners")return send([]);
  if(url.pathname==="/rest/v1/admin_emails")return send({id:userId});

@@ -21,7 +21,8 @@ test('actual gallery endpoints normalize bounded images, bind ownership, retry w
   const url=new URL(req.url,dbOrigin);const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data));};
   if(url.pathname==='/auth/v1/user')return send(user);
   if(url.pathname==='/auth/v1/token'||url.pathname==='/auth/v1/verify')return send(authSession);
-  if(url.pathname==='/rest/v1/rpc/gaur_record_admin_session'){const data=JSON.parse(await raw(req));return send(active&&data.p_session_id===sid&&data.p_user_id===uid);}
+  if(url.pathname==="/rest/v1/admin_device_unlock")return send([]);
+ if(url.pathname==='/rest/v1/rpc/gaur_record_admin_session'){const data=JSON.parse(await raw(req));return send(active&&data.p_session_id===sid&&data.p_user_id===uid);}
   if(url.pathname==='/rest/v1/catalogue_entries')return send(url.searchParams.get('id')===`eq.${id}`?[{id}]:[]);
   const prefix='/storage/v1/object/catalogue-images/';
   if(url.pathname.startsWith(prefix)&&req.method==='POST'){

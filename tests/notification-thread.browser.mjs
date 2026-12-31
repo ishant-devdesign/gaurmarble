@@ -24,6 +24,7 @@ const fixture=createServer(async(req,res)=>{
  if(url.pathname==="/auth/v1/user") return send(user);
  if(url.pathname==="/auth/v1/verify"||url.pathname==="/auth/v1/token") return send(authSession);
  if(url.pathname==="/auth/v1/logout") return send({},204);
+ if(url.pathname==="/rest/v1/admin_device_unlock")return send([]);
  if(url.pathname==="/rest/v1/rpc/gaur_record_admin_session"){
    let raw="";for await(const chunk of req)raw+=chunk;
    const body=JSON.parse(raw);records.push({path:url.pathname,body});

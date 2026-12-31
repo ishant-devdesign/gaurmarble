@@ -1,3 +1,4 @@
+import {DeviceUnlockGate} from "@/components/admin/DeviceUnlockPanel";
 // app/admin/(shell)/layout.tsx
 import { requireAdmin } from "@/lib/supabase/auth";
 import ShellClient from "./ShellClient";
@@ -19,5 +20,5 @@ export default async function AdminShellLayout({
 }) {
   await requireAdmin();
 
-  return <ShellClient>{children}</ShellClient>;
+  return <DeviceUnlockGate><ShellClient>{children}</ShellClient></DeviceUnlockGate>;
 }
