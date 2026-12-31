@@ -63,7 +63,8 @@ test("equal public cards, photo-flight, persisted shortlist drawer and authentic
   });
   await add.click();
   await p.locator("[data-shortlist-flight]").waitFor();
-  await p.locator("[data-shortlist-flight-arrived]").waitFor();
+  // Arrival is intentionally brief. Verify captured animation frames, not a transient locator poll.
+  await p.waitForFunction(()=>window.flightEvidence.frames.some(frame=>frame.arrived));
   await p.locator("[data-shortlist-flight]").waitFor({state:"detached"});
   await p.waitForFunction(()=>window.flightEvidence.pulse);
   const flight=await p.evaluate(()=>window.flightEvidence);
