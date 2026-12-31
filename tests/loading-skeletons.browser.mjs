@@ -110,6 +110,18 @@ test("destination skeletons, always-mounted pagination, prefetched request dedup
   assert.ok(cardMetrics.every(c=>Math.abs(c.footerInset-cardMetrics[0].footerInset)<1),"admin card actions anchor at bottom");
 
   await page.setViewportSize({width:390,height:844});
+  const toolbar=page.locator("[data-inventory-toolbar]");
+  const toolbarBox=await toolbar.boundingBox();
+  const searchBox=await toolbar.getByRole("textbox",{name:"Search stones by serial number or text"}).boundingBox();
+  const filterBox=await toolbar.getByRole("button",{name:"Filter",exact:true}).boundingBox();
+  const newBox=await toolbar.getByRole("button",{name:"New entry",exact:true}).boundingBox();
+  assert.ok(toolbarBox.height<=56,"mobile inventory toolbar stays a single compact row");
+  assert.ok(searchBox.width>filterBox.width&&searchBox.width>newBox.width,"search occupies most of the toolbar");
+  assert.ok(filterBox.width>=44&&filterBox.height>=44&&newBox.height>=44,"mobile inventory actions remain easy to tap");
+  await toolbar.getByRole("button",{name:"Filter",exact:true}).click();
+  await toolbar.getByRole("button",{name:"Apply",exact:true}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"filter opens without horizontal overflow");
+  await toolbar.getByRole("button",{name:"Filter",exact:true}).click();
   const mobilePager=page.getByRole("navigation",{name:"Catalogue pagination"});
   await mobilePager.waitFor();
   const mobileBox=await mobilePager.boundingBox();
