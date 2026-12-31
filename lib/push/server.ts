@@ -18,7 +18,7 @@ export async function getOrCreatePushKeys(service:Service) {
 export async function notifyInquiryPush(service:Service,requestId:string) {
  try{
   // No subscribers/keys until explicit device opt-in. Avoid sending any PII.
-  const {data:keys,error}=await service.from("admin_push_keys").select("public_key,private_key").eq("singleton",true).maybeSingle().abortSignal(AbortSignal.timeout(3000));
+  const {data:keys,error}=await service.from("admin_push_keys").select("public_key,private_key").eq("singleton",true).abortSignal(AbortSignal.timeout(3000)).maybeSingle();
   if(error||!keys)return;
   const {data:targets,error:claimError}=await service.rpc("gaur_claim_push_alert",{p_request_id:requestId}).abortSignal(AbortSignal.timeout(3000));
   if(claimError||!Array.isArray(targets))return;
