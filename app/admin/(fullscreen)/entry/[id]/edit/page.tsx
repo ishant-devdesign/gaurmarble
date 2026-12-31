@@ -1,10 +1,12 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import EditorShell from "@/components/admin/catalogue/EditorShell";
 import PhotoAssistPanel from "@/components/admin/catalogue/PhotoAssistPanel";
+import CatalogueSuccessTransition from "@/components/admin/catalogue/CatalogueSuccessTransition";
+import { catalogueReturnUrl, requireCatalogueMutation } from "@/lib/admin/catalogue-mutations";
 import { missingRequiredGroups, newlyMissingGroups } from "@/lib/admin/required-tags";
 import StepDetails from "@/components/admin/catalogue/StepDetails";
 import StepTags from "@/components/admin/catalogue/StepTags";
@@ -46,29 +48,32 @@ async function updateDetails(payload: {
   name: string;
   description: string;
 }) {
-  await fetch("/api/admin/catalogue/update", {
+  const response = await fetch("/api/admin/catalogue/update", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  await requireCatalogueMutation(response, "update", payload.entryId);
 }
 
 async function uploadImage(entryId: string, file: File) {
   const formData = new FormData();
   formData.append("entryId", entryId);
   formData.append("image", file);
-  await fetch("/api/admin/catalogue/image", {
+  const response = await fetch("/api/admin/catalogue/image", {
     method: "POST",
     body: formData,
   });
+  await requireCatalogueMutation(response, "image");
 }
 
 async function saveTags(payload: { entryId: string; tagIds: string[] }) {
-  await fetch("/api/admin/catalogue/tags", {
+  const response = await fetch("/api/admin/catalogue/tags", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
+  await requireCatalogueMutation(response, "tags");
 }
 
 async function publishEntry(entryId: string) {
@@ -78,9 +83,7 @@ async function publishEntry(entryId: string) {
     body: JSON.stringify({ entryId, reviewedRequiredTags: true }), // gated by confirmed step
   });
 
-  if (!res.ok) {
-    throw new Error("Failed to publish entry");
-  }
+  await requireCatalogueMutation(res, "publish");
 }
 
 /* =========================
@@ -96,6 +99,7 @@ export default function EditEntryPage({
   const showAlert = useAlert();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const savingRef = useRef(false);
 
   // <-- tagGroups state (parent owns it)
   const [tagGroups, setTagGroups] = useState<TagGroup[]>([]);
@@ -174,7 +178,8 @@ export default function EditEntryPage({
           .filter((t) => state.selectedTagIds.includes(t.id));
 
   async function handleSaveFromStep2() {
-    if (!state || !canSave || savingStep2) return;
+    if (!state || !canSave || savingRef.current) return;
+    savingRef.current = true;
 
     try {
       setSavingStep2(true);
@@ -197,11 +202,13 @@ export default function EditEntryPage({
 
       await publishEntry(state.entryId);
 
+      setState(previous=>previous?({...previous,status:"published",isDirty:false}):previous);
       setStep(3);
     } catch (e) {
       console.error(e);
-      showAlert("Failed to save entry");
+      showAlert("Could not complete saving. Review the entry and retry; earlier changes may already be saved.","error");
     } finally {
+      savingRef.current = false;
       setSavingStep2(false);
     }
   }
@@ -310,10 +317,11 @@ export default function EditEntryPage({
         right={
           step === 3 ? (
             <div className="scrollbar-black flex flex-col items-center justify-between text-white w-full h-full rounded-3xl overflow-auto py-6">
-              <h2 className="text-xl font-thin text-center w-full">
+              <h2 role="status" className="text-xl font-thin text-center w-full">
                 Entry <span className="text-gray-400">Saved.</span>
               </h2>
               <div className="flex w-full items-center justify-center h-full min-h-fit p-4">
+                <CatalogueSuccessTransition onComplete={() => router.replace(catalogueReturnUrl(state.entryId))}>
                 <EntryPreview
                   serialNumber={state.serialNumber}
                   name={state.name}
@@ -321,10 +329,11 @@ export default function EditEntryPage({
                   imageUrl={state.imageUrl}
                   tags={resolvedPreviewTags}
                 />
+                </CatalogueSuccessTransition>
               </div>
 
               <div className="text-black">
-                <CustomButton onClick={() => router.push("/admin/inventory")}>
+                <CustomButton onClick={() => router.replace(catalogueReturnUrl(state.entryId))}>
                   Done
                 </CustomButton>
               </div>
