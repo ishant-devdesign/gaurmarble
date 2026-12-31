@@ -46,8 +46,8 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
  const changes=[];let firstUpdateError=true;const remoteReads=[];
  try{
   for(let i=0;i<120;i++){try{if((await fetch(origin+"/favicon.ico")).ok)break;}catch{}await new Promise(r=>setTimeout(r,250));}
-  async function context(reducedMotion){
-   const ctx=await browser.newContext({viewport:{width:1360,height:950},reducedMotion});
+  async function context(reducedMotion,mobile=false){
+   const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1360,height:950},reducedMotion,...(mobile?{isMobile:true,hasTouch:true,deviceScaleFactor:1}:{})});
    await ctx.addCookies([{name:"sb-127-auth-token",value:"base64-"+encode(auth),domain:"127.0.0.1",path:"/"}]);
    await ctx.route("**/*",async route=>{
     const request=route.request(), url=new URL(request.url()), path=url.pathname;
@@ -81,6 +81,7 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
    return {ctx,page};
   }
 
+  if(!process.env.GAUR_MOBILE_ONLY){
   const edit=await context("no-preference");
   const p=edit.page;
   await p.goto(origin+`/admin/entry/${editId}/edit`);
@@ -184,6 +185,88 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
   assert.ok(authRequests.some(r=>r.p_session_id===sessionId));
   await create.ctx.close();
   console.log("Passed real edit and new entry: stored image, self-exclusion, guided answer and skip, bulk/individual tags, confirmation, rejected save, 3D success, reduced-motion publish; all network mocked.");
+  }
+
+  const mobile=await context("reduce",true);
+  const phone=mobile.page;
+  await phone.goto(origin+"/admin/entry/new");
+  await phone.locator("[data-mobile-entry-shell]").waitFor();
+  // A 320px phone and an on-screen keyboard-height viewport must retain
+  // touch controls and a reachable action row without horizontal scrolling.
+  const touchSize=async locator=>{
+    const bounds=await locator.boundingBox();assert.ok(bounds&&bounds.height>=43,`Touch target too small: ${JSON.stringify(bounds)}`);
+  };
+  await touchSize(phone.getByRole("button",{name:"Take photo",exact:true}));
+  await touchSize(phone.getByRole("button",{name:"Choose photo from gallery",exact:true}));
+  assert.equal(await phone.locator('input[type="file"][capture="environment"]').count(),1);
+  const noHorizontal=()=>phone.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2);
+  await phone.setViewportSize({width:320,height:720});
+  assert.ok(await noHorizontal());
+  await phone.setViewportSize({width:390,height:844});
+  await phone.locator('input[type="file"]').first().setInputFiles({name:"phone.png",mimeType:"image/png",buffer:png});
+  const crop=phone.getByRole("dialog",{name:"Adjust your photo"});
+  await crop.waitFor();
+  await touchSize(crop.getByRole("button",{name:"Use photo",exact:true}));
+  assert.ok(!await crop.locator("#advanced-photo-tools").isVisible());
+  await crop.getByRole("button",{name:"Show editing tools",exact:true}).click();
+  assert.ok(await crop.locator("#advanced-photo-tools").isVisible());
+  await crop.getByRole("button",{name:"Hide editing tools",exact:true}).click();
+  await crop.getByRole("button",{name:"Use photo",exact:true}).click();
+  await crop.waitFor({state:"hidden"});
+  await phone.getByRole("button",{name:"Suggest from photo",exact:true}).click();
+  const phoneGuide=phone.getByRole("dialog",{name:"Quick stone details"});
+  await phoneGuide.waitFor();
+  await touchSize(phoneGuide.getByRole("button",{name:"Enter known name",exact:true}));
+  await phoneGuide.getByRole("button",{name:"Skip all",exact:true}).click();
+  await phoneGuide.waitFor({state:"hidden"});
+  await phone.getByRole("button",{name:/Review photo suggestions/}).waitFor();
+  await phone.getByRole("button",{name:"Enter details manually",exact:true}).click();
+  await phone.getByLabel("Serial Number",{exact:true}).fill("PHONE-001");
+  await phone.getByLabel("Name",{exact:true}).fill("Phone stone");
+  await phone.getByLabel("Description",{exact:true}).fill("Phone description");
+  await phone.getByRole("button",{name:"Show preview",exact:true}).click();
+  await phone.getByText("Phone stone",{exact:true}).waitFor();
+  assert.ok(await phone.locator("#mobile-entry-editor").isHidden());
+  await phone.getByRole("button",{name:"Back to editing",exact:true}).click();
+  assert.equal(await phone.getByLabel("Name",{exact:true}).inputValue(),"Phone stone");
+  assert.equal(await phone.getByLabel("Description",{exact:true}).inputValue(),"Phone description");
+  await phone.setViewportSize({width:390,height:520});
+  const actions=phone.locator("[data-entry-actions]");
+  await actions.waitFor();
+  const bounds=await actions.boundingBox();
+  assert.ok(bounds&&bounds.y+bounds.height<=520,`Actions outside viewport: ${JSON.stringify(bounds)}`);
+  await phone.getByRole("button",{name:"Next",exact:true}).click();
+  await phone.getByText("Required details: 0 of 4 selected",{exact:true}).waitFor();
+  const groupOrder=await phone.locator('[data-entry-scroll] section[aria-label]').evaluateAll(elements=>elements.filter(element=>element.getBoundingClientRect().width>0).map(element=>element.getAttribute("aria-label")));
+  assert.deepEqual(groupOrder.slice(0,4),["Stone Type","Color","Finish","Thickness"]);
+  await phone.getByRole("searchbox",{name:"Search available tags"}).fill("Uniform");
+  await phone.getByRole("button",{name:"Uniform",exact:true}).click();
+  await phone.getByRole("searchbox",{name:"Search available tags"}).fill("");
+  for(const name of ["Beige","Marble","Polished","20 mm"]){
+    const tag=phone.getByRole("button",{name,exact:true});await touchSize(tag);await tag.click();
+  }
+  await phone.getByText("Required details: 4 of 4 selected",{exact:true}).waitFor();
+  const publish=phone.getByRole("button",{name:"Publish entry",exact:true});
+  assert.ok(await publish.isDisabled());
+  await phone.getByRole("checkbox",{name:/I reviewed and confirm/}).check();
+  const beforePhoneSave=changes.length;
+  await publish.click();
+  await phone.getByRole("button",{name:"Done",exact:true}).waitFor();
+  await phone.getByRole("button",{name:"Done",exact:true}).click();
+  await phone.waitForURL(`**/admin/inventory?recent=${newId}`,{timeout:30000});
+  assert.deepEqual(changes.slice(beforePhoneSave).map(call=>call.stage),["draft","image","tags","publish"]);
+
+  // Existing phone entry is still editable without replacing its image.
+  await phone.setViewportSize({width:390,height:844});
+  await phone.goto(origin+`/admin/entry/${editId}/edit`);
+  await phone.getByRole("button",{name:"Analyse current photo",exact:true}).waitFor();
+  await phone.getByRole("button",{name:"Enter details manually",exact:true}).click();
+  assert.equal(await phone.getByLabel("Name",{exact:true}).inputValue(),"Mango");
+  assert.equal(await phone.getByLabel("Serial Number",{exact:true}).inputValue(),"MANGO-01");
+  assert.ok(await phone.getByLabel("Serial Number",{exact:true}).getAttribute("readonly")!==null);
+  await mobile.ctx.close();
+  console.log("Phone QA passed: touch targets, local crop, optional guide, preserved preview draft, keyboard-height sticky actions, required-first searchable tags and confirmed publish.");
+
  }catch(error){throw new Error(`Photo workflow fixture failed: ${error.message}\n${logs}`);}
  finally{await browser.close();app.kill("SIGTERM");fixture.closeAllConnections();fixture.close();}
 });

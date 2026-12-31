@@ -58,7 +58,7 @@ test("new-entry retries reuse saved draft and uploaded image instead of duplicat
   assert.deepEqual(calls,["create","upload","tags","update","tags","publish"]);
   assert.ok(validSerial("ST-123"));assert.ok(!validSerial("bad serial"));assert.ok(!validSerial("x".repeat(81)));
 });
-import { missingRequiredGroups, newlyMissingGroups, invalidTagIds } from "../lib/admin/required-tags.ts";
+import { missingRequiredGroups, newlyMissingGroups, invalidTagIds, requiredGroupLabel, orderEntryTagGroups } from "../lib/admin/required-tags.ts";
 test("mandatory group validation and non-worsening legacy edits",()=>{
  const groups=["Color","Thickness","Finish","Stone Type","Application","Size"].map((name,i)=>({id:String(i),name,slug:name.toLowerCase().replace(" ","-"),tags:[{id:"tag-"+i}]}));
  assert.deepEqual(missingRequiredGroups(groups,["tag-0","tag-1","tag-2","tag-3"]),[]);
@@ -66,4 +66,22 @@ test("mandatory group validation and non-worsening legacy edits",()=>{
  assert.deepEqual(newlyMissingGroups(groups,["tag-0"],["tag-0","tag-4"]),[]);
  assert.deepEqual(newlyMissingGroups(groups,["tag-0","tag-1"],["tag-0"]),["Thickness"]);
  assert.deepEqual(invalidTagIds(groups,["tag-0","bad"]),["bad"]);
+});
+
+
+test("phone editor prioritizes required classifications without mutating taxonomy",()=>{
+ const groups=[
+  {id:"optional",name:"Pattern",tags:[{id:"p"}]},
+  {id:"size",name:"Thickness",tags:[{id:"t"}]},
+  {id:"shade",name:"Colour",slug:"colour",tags:[{id:"c"}]},
+  {id:"material",name:"Material",slug:"stone-type",tags:[{id:"s"}]},
+  {id:"finish",name:"Finish",tags:[{id:"f"}]},
+  {id:"extra",name:"Application",tags:[{id:"a"}]},
+ ];
+ assert.equal(requiredGroupLabel(groups[2]),"Color");
+ assert.equal(requiredGroupLabel(groups[3]),"Stone Type");
+ assert.equal(requiredGroupLabel(groups[0]),null);
+ assert.deepEqual(orderEntryTagGroups(groups).map(g=>g.id),["material","shade","finish","size","optional","extra"]);
+ assert.equal(groups[0].id,"optional","the original taxonomy ordering remains unchanged");
+ assert.deepEqual(missingRequiredGroups(groups,["s","c","f","t"]),[]);
 });

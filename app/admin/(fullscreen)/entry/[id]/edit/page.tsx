@@ -233,8 +233,9 @@ export default function EditEntryPage({
         step={step}
         left={
           step === 1 ? (
-            <div className="flex flex-col gap-3 overflow-y-auto min-h-0 h-full justify-between">
-              <p className="text-sm font-medium">Step 1 of 3 · Stone details</p>
+            <div className="flex flex-col gap-2 min-h-0 h-full min-w-0">
+              <p className="shrink-0 text-sm font-medium text-neutral-600" aria-current="step">Step 1 of 3 · Stone details</p>
+              <div data-entry-scroll className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain pr-1 space-y-4">
               <StepDetails
                 serialNumber={state.serialNumber}
                 name={state.name}
@@ -255,16 +256,17 @@ export default function EditEntryPage({
                   }))
                 }
               />
-
-              <div className="flex justify-between">
+              </div>
+              <div data-entry-actions className="shrink-0 flex items-center justify-between gap-2 border-t border-input-border pt-2">
                 <button
                   onClick={() => setShowBackDialog(true)}
-                  className="rounded-full bg-gray-100 px-6 py-4 flex items-center gap-3 text-2xl hover:bg-black hover:text-gray-100 transition-colors duration-300"
+                  className="rounded-full bg-gray-100 min-h-12 px-3 sm:px-6 py-3 md:py-4 flex items-center gap-1 md:gap-3 text-base md:text-2xl hover:bg-black hover:text-gray-100 transition-colors duration-300"
                 >
                   <ChevronLeft size={24} /> Back
                 </button>
 
                 <CustomButton
+                  className="min-h-12"
                   onClick={() => setStep(2)}
                   disabled={!isStep1Valid}
                 >
@@ -273,8 +275,9 @@ export default function EditEntryPage({
               </div>
             </div>
           ) : step === 2 ? (
-            <div className="flex flex-col gap-3 overflow-y-auto min-h-0 h-full justify-between">
-              <p className="text-sm font-medium">Step 2 of 3 · Classification</p>
+            <div className="flex flex-col gap-2 min-h-0 h-full min-w-0">
+              <p className="shrink-0 text-sm font-medium text-neutral-600" aria-current="step">Step 2 of 3 · Classification</p>
+              <div data-entry-scroll className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain pr-1 space-y-4">
               {tagError?<div role="alert">{tagError} <button onClick={()=>setTagRetry(n=>n+1)} className="rounded-full border px-4 py-2">Retry</button></div>:loadingTags ? (
                 <div className="space-y-4">
                   <StepTagsSkeleton />
@@ -297,18 +300,20 @@ export default function EditEntryPage({
 
               <div className="rounded-2xl bg-input-background border border-badge-border p-3 text-sm space-y-2">
                 {missingBlocking.length>0?<p role="status">Required tags missing: {missingBlocking.join(", ")}.</p>:missing.length>0?<p>Legacy entry: {missing.join(", ")} still missing. Existing gaps are allowed for unrelated edits; add these details when known.</p>:<p>All four required tag groups selected.</p>}
-                {needsTagReview&&!missingBlocking.length&&<label className="flex gap-2"><StyledCheckbox checked={tagsConfirmed} onChange={e=>setTagsConfirmed(e.target.checked)}/><span>I reviewed and confirm these tags are accurate.</span></label>}
+                {needsTagReview&&!missingBlocking.length&&<label className="flex min-h-12 items-start gap-3 rounded-2xl p-2 text-base"><StyledCheckbox checked={tagsConfirmed} onChange={e=>setTagsConfirmed(e.target.checked)}/><span>I reviewed and confirm these tags are accurate.</span></label>}
               </div>
-              <div className="flex justify-between">
+              </div>
+              <div data-entry-actions className="shrink-0 flex items-center justify-between gap-2 border-t border-input-border pt-2">
                 <button
                   disabled={savingStep2}
                   onClick={() => setStep(1)}
-                  className="rounded-full bg-gray-100 px-6 py-4 flex items-center gap-3 text-2xl hover:bg-black hover:text-gray-100 transition-colors duration-300"
+                  className="rounded-full bg-gray-100 min-h-12 px-3 sm:px-6 py-3 md:py-4 flex items-center gap-1 md:gap-3 text-base md:text-2xl hover:bg-black hover:text-gray-100 transition-colors duration-300"
                 >
                   <ChevronLeft size={24} /> Back
                 </button>
 
                 <CustomButton
+                  className="min-h-12"
                   onClick={handleSaveFromStep2}
                   disabled={savingStep2 || !canSave}
                 >
