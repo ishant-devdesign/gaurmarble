@@ -61,3 +61,12 @@ test("service worker shows generic alert and opens exact authorized route on tap
  handlers.notificationclick({notification:{data:{requestId:"https://evil.example"},close(){}},waitUntil:p=>pending=p});
  await pending;assert.equal(opened.at(-1),"/admin/messages");
 });
+test("Web Push library produces encrypted VAPID-authorized request without sending",async()=>{
+ const {default:webpush}=await import("web-push");
+ const vapid=webpush.generateVAPIDKeys();
+ const payload=inquiryPushPayload("550e8400-e29b-41d4-a716-446655440000");
+ const details=webpush.generateRequestDetails(sub,payload,{TTL:3600,urgency:"normal",vapidDetails:{subject:"mailto:marblegaur@gmail.com",...vapid}});
+ assert.equal(details.endpoint,sub.endpoint);assert.equal(details.method,"POST");
+ assert.equal(details.headers["Content-Encoding"],"aes128gcm");assert.match(details.headers.Authorization,/^vapid /i);
+ assert.ok(Buffer.isBuffer(details.body));assert.ok(!details.body.includes(Buffer.from(payload)));
+});
