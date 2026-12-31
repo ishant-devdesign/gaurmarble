@@ -109,6 +109,21 @@ test("destination skeletons, always-mounted pagination, prefetched request dedup
   assert.ok(cardMetrics.every(c=>Math.abs(c.height-cardMetrics[0].height)<1),"all multi-column admin cards share a common height");
   assert.ok(cardMetrics.every(c=>Math.abs(c.footerInset-cardMetrics[0].footerInset)<1),"admin card actions anchor at bottom");
 
+  await page.setViewportSize({width:390,height:844});
+  const mobilePager=page.getByRole("navigation",{name:"Catalogue pagination"});
+  await mobilePager.waitFor();
+  const mobileBox=await mobilePager.boundingBox();
+  assert.ok(mobileBox.height<=60&&mobileBox.x+mobileBox.width<=390,"phone pagination is a compact single row");
+  const mobileJump=mobilePager.getByRole("button",{name:/Jump to page/});
+  await mobileJump.click();
+  await mobilePager.getByRole("textbox",{name:"Go to page"}).waitFor();
+  assert.ok((await mobilePager.boundingBox()).height>mobileBox.height,"page jump expands on demand");
+  await mobileJump.click();
+  assert.ok((await mobilePager.boundingBox()).height<=60);
+  for(const name of ["Previous page","Next page"]){
+    const box=await mobilePager.getByRole("button",{name,exact:true}).boundingBox();assert.ok(box.width>=44&&box.height>=44,"mobile touch targets remain comfortable");
+  }
+  await page.setViewportSize({width:1536,height:900});
   const aside=page.locator("aside").first();
   await aside.evaluate(el=>el.dataset.skeletonTest="persistent");
   const sidebar=await aside.boundingBox();
@@ -163,10 +178,26 @@ test("destination skeletons, always-mounted pagination, prefetched request dedup
   await go("Tags","tags",()=>page.getByText("New Group",{exact:true}).waitFor());
   await go("Messages","messages",()=>page.getByText("Fixture Customer",{exact:true}).waitFor());
   await go("Settings","settings",()=>page.getByText("New Email App Password (leave blank to keep existing)").waitFor());
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForTimeout(300);
+  const mobileHeader=page.locator("[data-admin-topbar]");
+  const headerBefore=await mobileHeader.boundingBox();
+  const settingsScroll=page.locator("[data-settings-scroll]");
+  assert.ok(headerBefore.height>=72,"mobile navigation never shrinks under long email settings");
+  assert.ok(await settingsScroll.evaluate(el=>el.scrollHeight>el.clientHeight),"long email settings scroll internally");
+  assert.ok(await page.locator('[aria-label="Settings sections"]').evaluate(el=>el.scrollWidth<=el.clientWidth+1),"settings selector does not overflow");
+  assert.ok(await page.locator('[aria-label="Settings sections"] button').evaluateAll(buttons=>buttons.every(b=>b.getBoundingClientRect().height>=44)),"all settings tabs remain touch-friendly");
+  await settingsScroll.evaluate(el=>el.scrollTop=el.scrollHeight);
+  assert.deepEqual(await mobileHeader.boundingBox(),headerBefore,"email settings scroll never moves the header");
   await page.getByRole("button",{name:"Login sessions",exact:true}).click();
   await page.locator('[data-skeleton="sessions"]').waitFor();
   await page.getByText("This device",{exact:true}).waitFor();
   await page.locator('[data-skeleton="sessions"]').waitFor({state:"detached"});
+  assert.deepEqual(await mobileHeader.boundingBox(),headerBefore,"long login sessions never shrink the header");
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"mobile Settings has no horizontal overflow");
+  await page.setViewportSize({width:1536,height:900});
+  await page.waitForTimeout(200);
+
   // Returning to a cached route may resolve before the skeleton can be read;
   // do not require a fleeting skeleton on instant navigation.
   await aside.getByRole("button",{name:"Catalogue",exact:true}).click();
