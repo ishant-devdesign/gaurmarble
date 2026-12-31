@@ -294,7 +294,7 @@ export default function PublicCatalogueClient({initialPage=null,preselect=null,p
         </div>
       )}
 
-      <div aria-busy={loading} className="grid items-stretch gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+      <div aria-busy={loading} className="grid items-stretch gap-3 grid-cols-1 sm:grid-cols-2 sm:auto-rows-fr lg:grid-cols-3">
         {loading&&<span className="sr-only" role="status">Loading stones</span>}
         {/* Initial load skeletons */}
         {!hasFetchedOnce && !loadError &&
