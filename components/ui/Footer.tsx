@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CookieSettingsButton } from "@/components/analytics/AnalyticsConsent";
 
 export default function Footer() {
@@ -11,10 +12,11 @@ export default function Footer() {
         </div>
 
         <div className="text-xl md:text-3xl lg:text-4xl xl:text-5xl text-black flex flex-col font-thin justify-between gap-6 w-full">
-          <div className="w-full">
+          <div className="w-full break-words">
             <p><a href="mailto:marble_gaur@gmail.com" data-gaur-contact="email" className="hover:underline">marble_gaur@gmail.com</a></p>
             <p><a href="tel:+919810152115" data-gaur-contact="phone" className="hover:underline">+91 98101 52115</a></p>
           </div>
+          <nav aria-label="Explore" className="flex flex-wrap gap-x-5 gap-y-2 text-base font-medium"><Link href="/catalogue" className="hover:underline">Catalogue</Link><Link href="/guides" className="hover:underline">Stone guides</Link><Link href="/legacy" className="hover:underline">Legacy</Link><Link href="/#inquire" className="hover:underline">Inquire</Link></nav>
           <p className="text-2xl text-neutral-600 font-medium">
             Timeless stone. Crafted by nature, perfected by us.
           </p>
