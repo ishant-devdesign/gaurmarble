@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { Box, LogOut, Tags, Menu, X, Mailbox, Settings } from "lucide-react";
+import { Box, LogOut, Tags, Menu, X, Mailbox, Settings, BookOpenText } from "lucide-react";
 import { signOutHere } from "@/lib/admin/session-client";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState } from "react";
@@ -16,6 +16,11 @@ const NAV_ITEMS = [
     label: "Tags",
     href: "/admin/tags",
     icon: <Tags size={20} />,
+  },
+  {
+    label: "Guides",
+    href: "/admin/guides",
+    icon: <BookOpenText size={20} />,
   },
   {
     label: "Messages",

@@ -19,7 +19,7 @@ function ContentTransition({ children, direction, leaving }: { children: React.R
     className="flex flex-col min-h-0 flex-1 h-full"
   >{children}</motion.div>;
 }
-const adminRoutes = ["/admin/inventory","/admin/tags","/admin/messages","/admin/settings"];
+const adminRoutes = ["/admin/inventory","/admin/tags","/admin/guides","/admin/messages","/admin/settings"];
 
 
 export default function ShellClient({
@@ -47,6 +47,7 @@ export default function ShellClient({
     if(failureTimer.current){clearTimeout(failureTimer.current);failureTimer.current=null;}
   }
   function navigate(href:string){
+    if(pathname === "/admin/guides" && href!==pathname && !window.dispatchEvent(new Event("gmg:before-guide-navigation",{cancelable:true})))return;
     clearTimers();
     if(href===pathname){setPending(null);return;}
     const from=pending?.target??pathname;
