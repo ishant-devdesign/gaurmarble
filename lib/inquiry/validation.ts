@@ -1,6 +1,6 @@
 export const MAX_QUOTE_ITEMS = 20;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const emailPattern = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+const emailPattern = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
 export type RequestedItem = { id: string; quantity?: string; notes?: string };
 export type QuoteItem = RequestedItem & { name: string; serial_number: string };
 export type Inquiry = { requestId: string; name: string; email: string; phone: string; message: string; items: RequestedItem[] };

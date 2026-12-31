@@ -139,7 +139,7 @@ function PasswordInput({
       </div>
 
       <div className="text-xs text-muted-foreground">
-        App passwords are formatted automatically for readability.
+        App passwords are formatted automatically for readability. A new password is required when changing the mailbox or SMTP host.
       </div>
     </div>
   );
@@ -265,11 +265,11 @@ export default function SettingsClient({
         }),
       });
 
-      if (!res.ok) throw new Error("Failed to save settings");
+      if (!res.ok) { const data=await res.json().catch(()=>null); throw new Error(typeof data?.error==="string"?data.error:"Failed to save settings"); }
       showAlert("Settings saved", "success");
       loadSettings();
-    } catch {
-      showAlert("Failed to save settings", "error");
+    } catch (error) {
+      showAlert(error instanceof Error?error.message:"Failed to save settings", "error");
     } finally {
       setSaving(false);
     }

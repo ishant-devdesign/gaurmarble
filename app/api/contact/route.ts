@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import nodemailer from "nodemailer";
+import {smtpHealthConfig} from "@/lib/email/smtp-health";
 import { createServiceClient } from "@/lib/supabase/service";
 import { renderTemplate } from "@/lib/email/templates";
 import { inquirySubject, sendInquiryNotifications, type NotificationReference } from "@/lib/email/notification-thread";
@@ -63,11 +64,10 @@ export async function POST(req: Request) {
         .select("*")
         .limit(1).single();
       if (settingsError || !settings?.system_email || !settings.email_app_password) throw new Error("Notification not configured");
-      const transporter = nodemailer.createTransport({
-        host: settings.smtp_host || "smtp.gmail.com", port: settings.smtp_port || 587,
-        secure: !!settings.smtp_secure, auth: { user: settings.system_email, pass: settings.email_app_password },
-        connectionTimeout: 6000, greetingTimeout: 6000, socketTimeout: 8000,
-      });
+      const config=smtpHealthConfig(settings);
+      if(!config)throw new Error("Notification not configured");
+      const {auth,...endpoint}=config;
+      const transporter = nodemailer.createTransport({...endpoint,auth:{user:auth.user,pass:auth.password}});
       const text = [message, quoteItems.length ? "Selected stones:\n" + quoteText(quoteItems) : ""].filter(Boolean).join("\n\n");
       const messageHtml = escapeHtml(text).replace(/\r?\n/g, "<br/>");
       const siteUrl = settings.site_url || "https://gaurmarble.com";
