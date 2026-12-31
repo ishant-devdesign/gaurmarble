@@ -2,10 +2,11 @@ import Skeleton from "@/components/ui/skeleton/Skeleton";
 import { EntryCardSkeleton } from "@/components/admin/catalogue/EntryCardSkeleton";
 import { MessageRowSkeleton } from "@/components/admin/messages/MessageRowSkeleton";
 
-export type AdminRoute = "inventory" | "tags" | "messages" | "settings";
-const titles: Record<AdminRoute,string> = {inventory:"Catalogue Management",tags:"Tags Management",messages:"Inquiries",settings:"Settings"};
+export type AdminRoute = "inventory" | "tags" | "guides" | "messages" | "settings";
+const titles: Record<AdminRoute,string> = {inventory:"Catalogue Management",tags:"Tags Management",guides:"Guide Studio",messages:"Inquiries",settings:"Settings"};
 export function adminRoute(path:string):AdminRoute {
   if(path.includes("/tags"))return "tags";
+  if(path.includes("/guides"))return "guides";
   if(path.includes("/messages"))return "messages";
   if(path.includes("/settings"))return "settings";
   return "inventory";
@@ -25,10 +26,11 @@ function Messages(){return <div className="flex gap-3 min-h-0 flex-1">
  <div className="w-full md:w-[42%] lg:w-[38%] max-w-xl flex flex-col gap-3 min-h-0"><div className="flex gap-1 rounded-3xl bg-input-background p-1">{[0,1,2,3].map(i=><Skeleton key={i} className="h-10 flex-1 rounded-full"/>)}</div><Skeleton className="h-12 rounded-full"/><div className="border border-badge-border bg-white rounded-3xl flex flex-col min-h-0 flex-1 overflow-hidden"><div className="p-3 border-b border-badge-border flex gap-2"><Skeleton className="h-4 w-4 rounded"/><Skeleton className="h-4 w-20 rounded"/></div>{Array.from({length:6},(_,i)=><MessageRowSkeleton key={i}/>)}</div></div>
  <div className="hidden md:flex md:flex-1 flex-col min-w-0 rounded-3xl border border-badge-border bg-white overflow-hidden"><div className="border-b p-4 border-badge-border flex justify-between"><Skeleton className="h-4 w-32 rounded"/><Skeleton className="w-8 h-8 rounded-full"/></div><div className="p-6 space-y-5"><Skeleton className="h-9 w-3/4 rounded"/><Skeleton className="h-4 w-44 rounded"/><div className="flex gap-2"><Skeleton className="h-9 w-40 rounded-full"/><Skeleton className="h-9 w-24 rounded-full"/></div><div className="border-t border-badge-border pt-5 space-y-3"><Skeleton className="h-6 w-32 rounded"/><Skeleton className="h-4 w-full rounded"/><Skeleton className="h-4 w-5/6 rounded"/><Skeleton className="h-4 w-2/3 rounded"/></div></div></div>
  </div>;}
+function Guides(){return <><div className="flex flex-wrap gap-2 mt-2"><Skeleton className="h-12 flex-1 min-w-40 rounded-full"/><Skeleton className="h-12 w-28 rounded-full"/><Skeleton className="h-12 w-32 rounded-full"/></div><div className="min-h-0 flex-1 overflow-hidden space-y-3 mt-3">{Array.from({length:5},(_,i)=><div key={i} className="rounded-3xl border border-badge-border p-4 space-y-3"><Skeleton className="h-6 w-3/4 rounded"/><Skeleton className="h-4 w-full rounded"/><Skeleton className="h-7 w-28 rounded-full"/></div>)}</div></>;}
 function Settings(){return <><div className="flex gap-1 mt-3 bg-input-background p-1 rounded-full w-fit"><Skeleton className="h-9 w-32 rounded-full"/><Skeleton className="h-9 w-32 rounded-full"/></div><div className="max-w-xl flex flex-col gap-4 mt-3 min-h-0 overflow-hidden">{Array.from({length:5},(_,i)=><div key={i} className="space-y-2"><Skeleton className="h-4 w-28 rounded"/><Skeleton className="h-14 w-full rounded-full"/></div>)}<div className="grid md:grid-cols-2 gap-4">{[0,1].map(i=><div key={i} className="space-y-2"><Skeleton className="h-4 w-20 rounded"/><Skeleton className="h-14 w-full rounded-full"/></div>)}</div><Skeleton className="h-5 w-40 rounded"/><Skeleton className="h-12 w-40 rounded-full"/></div></>;}
 export default function AdminRouteSkeleton({route}:{route:AdminRoute}){
  return <section role="status" aria-busy="true" data-route-skeleton={route} className="flex flex-col p-1 md:p-3 gap-1 md:gap-3 flex-1 h-full min-h-0 overflow-hidden motion-safe:transition-opacity">
   <span className="sr-only">Loading {titles[route]}</span><div aria-hidden="true" className="text-5xl md:text-7xl font-light py-1">{titles[route]}</div>
-  {route==="inventory"?<Inventory/>:route==="tags"?<Tags/>:route==="messages"?<Messages/>:<Settings/>}
+  {route==="inventory"?<Inventory/>:route==="tags"?<Tags/>:route==="guides"?<Guides/>:route==="messages"?<Messages/>:<Settings/>}
  </section>;
 }
