@@ -2,6 +2,21 @@
 
 This plan is deliberately not applied by the application. Verify production schema, grants, policies, indexes, constraints, Realtime publication, functions and storage metadata first. Take an owner-authorized backup and stage in a separate environment. Never paste keys, SMTP passwords, customer inquiry rows or admin email addresses into a migration or logs.
 
+## Execution sequence (verified against schema metadata)
+
+On 31 December 2026 the seven named tables had RLS disabled and no public policies; anon/authenticated had broad grants including TRUNCATE. The exact production schema was confirmed without reading private row contents. The only expected storage bucket is `catalogue-images`; confirm bucket inventory and current policy names immediately before cutover.
+
+1. Take an owner-authorized database backup. Additive stage: `supabase/migrations-review/01_inquiry_columns.sql`.
+2. Configure `SUPABASE_SERVICE_ROLE_KEY` in production hosting using the project owner’s secure secret manager. Do not share or commit the key. Deploy the reviewed application revision.
+3. Apply `supabase/migrations-review/02_security_cutover.sql` as a single transaction. It verifies known tables/bucket and no conflicting public policies; strips broad grants; enables RLS; retains published catalogue reads and authenticated admin operations; restricts storage object writes. It intentionally does not allow anonymous access to private tables.
+4. After cutover, read-only public endpoint and storage URL checks, then explicitly authorized controlled inquiry/admin login tests, admin inventory/tag/update checks, and a verified notification state.
+
+If immediate containment is necessary before step 2, owner should understand the **existing** contact form and new OTP preflight will fail closed until new code with server-only credentials is deployed; public catalogue remains available. Existing allowlisted admin sessions retain self-lookup/admin operations. There is no secure temporary permission that permits the old public contact endpoint to read SMTP credentials while preventing a direct anonymous read. Treat previously broad access as an exposure risk, not proven compromise; rotate the email app password using its provider if it may have been exposed, and inspect access logs with owner permission without reading unrelated customer records.
+
+Emergency recovery: transactions roll back automatically if an assertion/error occurs before commit. After commit, `03_safe_rollback.sql` restores only the public catalogue read contract if a subsequent change alters it, retaining the private RLS protection and new columns/inquiries. A full reversal to the previous public access would reopen a known exposure and is deliberately not provided as a routine rollback. Restore individual narrow policies from the tested 02 script or fix the deployment, not broad grants.
+
+Validation: `tests/rls-policy.test.mjs` ran against disposable embedded PostgreSQL (PGlite) with synthetic auth claims and matching schema; see the test header for the exact command. It exercises actual database RLS, grants, admin versus ordinary roles, storage restrictions, unique request ID, and non-destructive rollback. No production rows or credentials are used.
+
 ## Required additive schema changes (review against actual schema)
 ```sql
 begin;
