@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import CustomButton from "@/components/ui/CustomButton";
 import { useAlert } from "@/components/ui/AlertProvider";
 import revealStyles from "@/components/ui/skeleton/Skeleton.module.css";
-import AnimatedCheckbox from "@/components/ui/AnimatedCheckbox";
+import StyledCheckbox from "@/components/ui/StyledCheckbox";
 import { ChevronDown, Eye, EyeOff } from "lucide-react";
 
 /* ---------------- types ---------------- */
@@ -339,8 +339,8 @@ export default function SettingsClient({
               />
             </div>
 
-            <div className="flex items-center gap-3">
-              <AnimatedCheckbox
+            <label className="flex items-center gap-3">
+              <StyledCheckbox
                 checked={!!settings.smtp_secure}
                 onChange={() =>
                   setSettings({
@@ -350,7 +350,7 @@ export default function SettingsClient({
                 }
               />
               <span className="text-sm">Use secure SMTP (SSL)</span>
-            </div>
+            </label>
 
             <section className="rounded-3xl border border-input-border bg-white p-4 space-y-2">
               <h2 className="text-lg font-medium">Mail connection check</h2>

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArchiveRestore, Inbox, Mail, MailOpen, RefreshCw, Search, Trash2, X, Phone } from "lucide-react";
 import revealStyles from "@/components/ui/skeleton/Skeleton.module.css";
+import StyledCheckbox from "@/components/ui/StyledCheckbox";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { useAlert } from "@/components/ui/AlertProvider";
 import { MessageRowSkeleton } from "@/components/admin/messages/MessageRowSkeleton";
@@ -184,7 +185,7 @@ export default function MessagesClient() {
         <label className="relative"><span className="sr-only">Search inquiries</span><input value={search} maxLength={200} disabled={busy} onChange={e=>changeSearch(e.target.value)} placeholder="Search name, email or message" className="w-full border border-input-border bg-input-background rounded-full px-4 py-3 pr-10 focus-visible:outline-2 focus-visible:outline-accent"/><Search size={18} className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none"/></label>
         <div className="border border-badge-border bg-white rounded-3xl flex flex-col min-h-0 flex-1 overflow-hidden">
           <div className="flex gap-2 flex-wrap items-center border-b border-badge-border p-3">
-            <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={all} disabled={!rows.length||loading||busy} ref={node=>{if(node)node.indeterminate=selectedRows.length>0&&!all;}} onChange={()=>setSelected(all?new Set():new Set(rows.slice(0,100).map(row=>row.id)))} className="accent-black w-4 h-4"/>{selectedRows.length?`${selectedRows.length} selected`:rows.length>100?"Select first 100":"Select all"}</label>
+            <label className="flex gap-2 items-center text-sm"><StyledCheckbox checked={all} disabled={!rows.length||loading||busy} indeterminate={selectedRows.length>0&&!all} onChange={()=>setSelected(all?new Set():new Set(rows.slice(0,100).map(row=>row.id)))}/>{selectedRows.length?`${selectedRows.length} selected`:rows.length>100?"Select first 100":"Select all"}</label>
             {!!selectedRows.length&&<><button className={pill} onClick={()=>setSelected(new Set())}>Clear</button>{actions[view].map(action=><button key={action} onClick={()=>request(action,selectedRows)} disabled={busy||!selectedRows.some(row=>eligible(row,action))} className={`${pill} ${action.includes("delete")?"text-rose-600":""}`}>{actionLabel(action)}</button>)}</>}
           </div>
           <div className="flex-1 overflow-y-auto">
@@ -192,7 +193,7 @@ export default function MessagesClient() {
             {error&&<div role="alert" className="p-6 text-center flex flex-col gap-3 items-center">{error}<button className={pill} onClick={()=>void load(rows.length>0)}>Retry</button></div>}
             {!loading&&!error&&!rows.length&&<div className="p-8 text-center flex flex-col items-center gap-4"><img src={view==="bin"?"/empty-bin.svg":"/no-messages.svg"} alt="" className="max-h-36"/><p>{search.trim()?"No matching inquiries. Try another search.":emptyText[view]}</p>{search&&<button className={pill} onClick={()=>changeSearch("")}>Clear search</button>}</div>}
             {rows.map((row,index)=><div key={row.id} style={{animationDelay:`${Math.min(index,5)*20}ms`}} className={`${revealStyles.reveal} flex items-center gap-3 border-b border-badge-border p-3 ${detail?.id===row.id?"bg-input-background":"hover:bg-gray-50"}`}>
-              <input type="checkbox" aria-label={`Select inquiry from ${row.name}`} checked={selected.has(row.id)} disabled={busy||(!selected.has(row.id)&&selectedRows.length>=100)} onChange={()=>toggle(row.id)} className="accent-black w-4 h-4 shrink-0"/>
+              <StyledCheckbox aria-label={`Select inquiry from ${row.name}`} checked={selected.has(row.id)} disabled={busy||(!selected.has(row.id)&&selectedRows.length>=100)} onChange={()=>toggle(row.id)}/>
               <button type="button" aria-current={detail?.id===row.id?"true":undefined} onClick={event=>open(row,event)} className="flex-1 min-w-0 text-left rounded-lg focus-visible:outline-2 focus-visible:outline-accent">
                 <span className="flex justify-between gap-2 items-center"><span className={`truncate ${row.status==="new"?"font-semibold":"font-medium"}`}>{row.status==="new"&&<span className="inline-block w-2 h-2 rounded-full bg-accent mr-2"/>}{row.name}</span><time dateTime={row.created_at} className="text-xs shrink-0 opacity-60">{new Date(row.created_at).toLocaleDateString()}</time></span>
                 <span className="block text-xs truncate opacity-70">{row.email}</span>

@@ -1,5 +1,6 @@
 "use client";
 
+import StyledCheckbox from "@/components/ui/StyledCheckbox";
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Search, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { GUIDE_LOCAL_IMAGES, GUIDE_LIMITS, isGuideImageUrl, isGuideUploadUrl } from "@/lib/admin/guide-validation";
@@ -78,7 +79,7 @@ function PhotoPicker({ onPick, onClose }: { onPick: (photo: PickedPhoto) => void
         <input type="file" accept="image/jpeg,image/png,image/webp" className={guideInput + " file:mr-2 file:rounded-full file:border-0 file:bg-white file:px-3 file:py-1 file:text-sm"}
           onChange={event => { setFile(event.target.files?.[0] ?? null); setConsent(false); setUploadError(""); }}/>
       </label>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 accent-black size-4 shrink-0" checked={consent} onChange={e => setConsent(e.target.checked)}/><span>I own or may publish this photo and understand its URL will be public.</span></label>
+      <label className="flex items-start gap-2 text-sm"><StyledCheckbox checked={consent} onChange={e => setConsent(e.target.checked)}/><span>I own or may publish this photo and understand its URL will be public.</span></label>
       <button type="button" disabled={!file || !consent || uploading} className={guidePrimary} onClick={upload}><ImagePlus size={16}/> {uploading ? "Uploading…" : "Upload & use photo"}</button>
       {uploadError && <p role="alert" className="text-sm text-rose-800">{uploadError}</p>}
     </fieldset>
