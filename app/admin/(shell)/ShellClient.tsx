@@ -1,26 +1,20 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import Sidebar from "@/components/admin/Sidebar";
 import { createSupabaseClient } from "@/lib/supabase/client";
 
-function ContentTransition({ children, direction }: { children: React.ReactNode; direction: number }) {
+function ContentTransition({ children, direction, leaving }: { children: React.ReactNode; direction: number; leaving: boolean }) {
   const reduced = useReducedMotion();
-  const present = useIsPresent();
   return <motion.div
-    inert={!present} aria-hidden={!present || undefined}
-    custom={direction}
-    variants={{
-      enter: (delta: number) => ({ opacity: reduced ? 1 : 0, y: reduced ? 0 : delta * 6, filter: reduced ? "none" : "blur(4px)" }),
-      center: { opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } },
-      exit: (delta: number) => ({ opacity: reduced ? 1 : 0, y: reduced ? 0 : delta * -5, filter: reduced ? "none" : "blur(3px)", transition: {duration: reduced ? 0 : .10} }),
-    }}
-    initial={reduced ? false : "enter"}
-    animate="center"
-    exit="exit"
-    transition={{ duration: reduced ? 0 : .20, ease: "easeOut" }}
+    inert={leaving && !reduced} aria-hidden={leaving && !reduced || undefined}
+    initial={reduced ? false : {opacity:0, y:direction*6, filter:"blur(4px)"}}
+    animate={leaving&&!reduced
+      ? {opacity:0,y:direction*-5,filter:"blur(3px)"}
+      : {opacity:1,y:0,filter:"blur(0px)",transitionEnd:{filter:"none"}}}
+    transition={{ duration: reduced ? 0 : leaving ? .10 : .20, ease: "easeOut" }}
     className="flex flex-col min-h-0 flex-1 h-full"
   >{children}</motion.div>;
 }
@@ -39,7 +33,23 @@ export default function ShellClient({
   if (navigation.current.pathname !== pathname) {
     navigation.current = { pathname, index: currentIndex, direction: Math.sign(currentIndex - navigation.current.index) };
   }
-  const direction = navigation.current.direction;
+  const reduced = useReducedMotion();
+  const [outgoing, setOutgoing] = useState<{source:string;direction:number}|null>(null);
+  const exitTimer = useRef<ReturnType<typeof setTimeout>|null>(null);
+  const leaving = outgoing?.source === pathname;
+  const direction = leaving ? outgoing.direction : navigation.current.direction;
+  function navigate(href:string) {
+    if(exitTimer.current){clearTimeout(exitTimer.current);exitTimer.current=null;}
+    if(href===pathname){setOutgoing(null);return;}
+    const delta=Math.sign(adminRoutes.indexOf(href)-currentIndex);
+    if(reduced){setOutgoing(null);router.push(href);return;}
+    setOutgoing({source:pathname,direction:delta});
+    exitTimer.current=setTimeout(()=>{router.push(href);exitTimer.current=setTimeout(()=>{exitTimer.current=null;setOutgoing(null);},1500);},100);
+  }
+  useEffect(()=>{
+    setOutgoing(null);
+    return()=>{if(exitTimer.current){clearTimeout(exitTimer.current);exitTimer.current=null;}};
+  },[pathname]);
   const supabase = createSupabaseClient();
 
   const lastActivityRef = useRef<number>(Date.now());
@@ -149,9 +159,9 @@ export default function ShellClient({
 
   return (
     <div className="flex flex-col lg:flex-row h-screen w-full overflow-hidden bg-background text-foreground p-3 gap-3">
-      <Sidebar />
+      <Sidebar onNavigate={navigate} />
       <main className="flex-1 bg-card-background rounded-4xl flex flex-col p-3 h-[calc(100vh-200px)] lg:h-full">
-        <AnimatePresence mode="wait" initial={false} custom={direction}><ContentTransition key={pathname} direction={direction}>{children}</ContentTransition></AnimatePresence>
+        <ContentTransition key={pathname} direction={direction} leaving={leaving}>{children}</ContentTransition>
       </main>
     </div>
   );

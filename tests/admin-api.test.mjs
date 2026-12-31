@@ -69,6 +69,7 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
   const remove=records.find(row=>row.method==="DELETE");assert.equal(remove.params.deleted_at,"not.is.null");
   assert.equal((await api("/api/admin/catalogue/publish",{entryId:id,reviewedRequiredTags:true}))[0],422);
   chosenTags=groupTags.flatMap(group=>group.tags.map(tag=>tag.id));
+  assert.equal((await api("/api/admin/catalogue/publish",{entryId:id}))[0],422);
   assert.equal((await api("/api/admin/catalogue/publish",{entryId:id,reviewedRequiredTags:true}))[0],200);
   if(process.env.GAUR_PLAYWRIGHT_MODULE){
     const {chromium}=await import(process.env.GAUR_PLAYWRIGHT_MODULE);
@@ -95,7 +96,8 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
       await page.locator("aside").first().getByRole("button",{name:"Messages",exact:true}).click();
       await page.getByRole("heading",{name:"Inquiries",exact:true}).waitFor();
       await page.locator("aside").first().getByRole("button",{name:"Catalogue",exact:true}).click();
-      try{await page.getByRole("heading",{name:"Granite",exact:true}).waitFor({timeout:8000});}catch(error){logs+="\nCATALOGUE PAGE: "+await page.locator("body").innerText()+"\nFIXTURE RECORDS: "+JSON.stringify(records);throw error;}
+      await page.getByRole("heading",{name:"Granite",exact:true}).waitFor({timeout:8000});
+      assert.equal(await page.locator("main [inert]").count(),0);
       await page.getByText("Published",{exact:true}).waitFor();
       await page.getByRole("button",{name:"Edit Granite",exact:true}).waitFor();
       await page.getByRole("button",{name:"Delete Granite",exact:true}).waitFor();

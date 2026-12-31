@@ -29,10 +29,11 @@ const NAV_ITEMS = [
   },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ onNavigate }: { onNavigate?: (href: string) => void }) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const navigate = (href: string) => onNavigate ? onNavigate(href) : router.push(href);
 
   async function handleLogout() {
     const supabase = createSupabaseClient();
@@ -58,7 +59,7 @@ export default function Sidebar() {
             return (
               <button
                 key={item.href}
-                onClick={() => router.push(item.href)}
+                onClick={() => navigate(item.href)}
                 className={`flex items-center rounded-full py-3 gap-3 text-xl px-6
                   ${
                     isActive
@@ -133,7 +134,7 @@ export default function Sidebar() {
                       <button
                         key={item.href}
                         onClick={() => {
-                          router.push(item.href);
+                          navigate(item.href);
                           setMobileOpen(false);
                         }}
                         className={`flex items-center gap-3 rounded-full px-4 py-3 text-lg
