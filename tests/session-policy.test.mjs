@@ -46,6 +46,7 @@ test("admin session enrollment, owner boundaries, immediate RLS revocation, reta
   // Seed synthetic explicitly designated owners only. Production seed never guesses.
   await db.exec("insert into public.admin_owners(email) values ('owner@example.invalid'),('otherowner@example.invalid')");
   await db.exec(await sql("06_session_policy_activation.sql"));
+  await db.exec(await sql("16_session_retention_24h.sql"));
   await identity("authenticated",admin,"admin@example.invalid",adminSession);
   assert.equal((await q("select * from public.catalogue_entries")).length,0,"unenrolled JWT fails closed");
   await assert.rejects(enroll(adminSession,admin,"admin@example.invalid"),/permission denied/i);
@@ -78,9 +79,12 @@ test("admin session enrollment, owner boundaries, immediate RLS revocation, reta
   assert.equal((await q("select * from public.admin_emails")).length,0,"revoked JWT cannot read allowlist even its own");
   await assert.rejects(q("insert into storage.objects values($1,'catalogue-images','catalogue/blocked.jpg')",[uuid(22)]),/row-level security/i);
   await db.exec("reset role");
-  await q("update public.admin_login_sessions set ended_at=now()-interval '31 days' where session_id=$1",[adminSession]);
+  await q("update public.admin_login_sessions set ended_at=now()-interval '25 hours' where session_id=$1",[adminSession]);
+  await q("update public.admin_login_sessions set ended_at=now()-interval '23 hours' where session_id=$1",[adminOther]);
   await identity("service_role");
   await q("select public.gaur_cleanup_admin_sessions()");
+  assert.equal((await q("select * from public.admin_login_sessions where session_id=$1",[adminOther])).length,1,"recent ended session retained until 24h");
+  assert.equal((await q("select * from public.admin_login_sessions where session_id=$1",[ownerSession])).length,1,"active owner session remains");
   assert.equal((await q("select * from public.admin_login_sessions where session_id=$1",[adminSession])).length,0,"ended PII purged");
   assert.equal(await enroll(adminSession,admin,"admin@example.invalid"),false,"tombstone prevents reenrollment after PII purge");
   await db.exec("reset role");
