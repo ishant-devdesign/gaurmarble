@@ -59,7 +59,7 @@ export default function HomeHero() {
                 className="flex-1 flex rounded-full relative"
                 style={{
                   backgroundImage:
-                    "url('/hero-stone-warm.webp')",
+                    "url('https://images.stockcake.com/public/1/3/6/13632d00-b14f-48b2-bda2-f06544a008e0_large/golden-marble-waves-stockcake.jpg')",
                   backgroundSize: "cover",
                   backgroundPosition: "center",
                 }}
@@ -68,7 +68,7 @@ export default function HomeHero() {
                 className="flex-1 flex rounded-full relative"
                 style={{
                   backgroundImage:
-                    "url('/hero-stone-light.webp')",
+                    "url('https://media.istockphoto.com/id/1162167657/photo/hand-painted-background-with-mixed-liquid-blue-and-golden-paints-abstract-fluid-acrylic.jpg?s=612x612&w=0&k=20&c=DiYltrxEBUFjhhltHriX4WVPRxiPqgQhTBC5R7_C6Ik=')",
                   backgroundSize: "cover",
                   backgroundPosition: "center",
                 }}
@@ -77,7 +77,7 @@ export default function HomeHero() {
                 className="flex-1 flex rounded-full relative"
                 style={{
                   backgroundImage:
-                    "url('/hero-stone-dark.webp')",
+                    "url('https://cdn.msisurfaces.com/images/colornames/fantasy-black-marble.jpg')",
                   backgroundSize: "cover",
                   backgroundPosition: "center",
                 }}
