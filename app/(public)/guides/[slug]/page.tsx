@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import {GuideGridSkeleton} from "@/components/public/guides/GuideListShell";
 import { ChevronLeft } from "lucide-react";
 import { GuideBlocks } from "@/components/public/guides/GuideBlocks";
 import { GuideCard } from "@/components/public/guides/GuideCard";
-import { getPublishedGuide, getPublishedGuides, guidePath } from "@/lib/guides/public";
+import { getPublishedGuide, getRelatedPublishedGuides, guidePath } from "@/lib/guides/public";
 import { safeGuideImage, safeGuideLink } from "@/lib/guides/links";
 import { SITE_URL } from "@/lib/seo";
 type Props = { params: Promise<{ slug: string }> };
@@ -25,12 +27,16 @@ export async function generateMetadata({params}: Props): Promise<Metadata> {
   } catch { return { title: "Stone guide temporarily unavailable", robots: { index: false } }; }
 }
 
+async function RelatedGuides({slugs}:{slugs:string[]}){
+  const related=await getRelatedPublishedGuides(slugs).catch(()=>[]);
+  return related.length?<section className="py-8"><h2 className="text-3xl md:text-5xl font-thin mb-6">Continue reading</h2><div className="grid gap-3 md:grid-cols-2">{related.map((item,index)=><GuideCard guide={item} index={index} key={item.slug}/>)}</div></section>:null;
+}
+
 export default async function StoneGuidePage({params}: Props) {
   const {slug} = await params;
   const guide = await getPublishedGuide(slug);
   if (!guide) notFound();
-  const all = await getPublishedGuides();
-  const related = all.filter(item => item.slug !== guide.slug && guide.relatedSlugs?.includes(item.slug));
+  const relatedSlugs=(guide.relatedSlugs??[]).filter(slug=>slug!==guide.slug);
   const cover = guide.cover && safeGuideImage(guide.cover.src);
   const canonical = SITE_URL + guidePath(guide.slug);
   const structured = { "@context": "https://schema.org", "@type": "Article", headline: guide.title, description: guide.excerpt, url: canonical, mainEntityOfPage: canonical, author: { "@type": "Organization", name: "Gaur Marble & Granite", "@id": SITE_URL+"/#organization" }, publisher: { "@id": SITE_URL+"/#organization" }, ...(guide.publishedAt ? { datePublished: guide.publishedAt } : {}), ...(guide.updatedAt ? { dateModified: guide.updatedAt } : {}), ...(cover ? {image: new URL(cover, SITE_URL).href} : {}) };
@@ -46,14 +52,14 @@ export default async function StoneGuidePage({params}: Props) {
       </header>
       {cover && (
         // eslint-disable-next-line @next/next/no-img-element -- approved owned image
-        <img src={cover} alt={guide.cover?.alt ?? ""} className="w-full max-h-[640px] object-contain rounded-3xl bg-neutral-100 mb-10" />
+        <div className="w-full aspect-[2/1] max-h-[640px] rounded-3xl bg-neutral-100 mb-10 overflow-hidden"><img src={cover} alt={guide.cover?.alt ?? ""} width={1200} height={600} fetchPriority="high" className="w-full h-full object-contain" /></div>
       )}
       <div className="max-w-3xl mx-auto">
         <GuideBlocks blocks={guide.blocks} />
         {!!guide.sources?.length && <aside className="mt-14 pt-8 border-t border-neutral-200"><h2 className="text-2xl font-light mb-4">Further reading</h2><ul className="space-y-3 text-neutral-700">{guide.sources.map((source,index)=>{const href=safeGuideLink(source.href);return href&&<li key={index}><a href={href} className="underline underline-offset-4 hover:text-black">{source.label}</a></li>;})}</ul></aside>}
       </div>
     </article>
-    {!!related.length && <section className="py-8"><h2 className="text-3xl md:text-5xl font-thin mb-6">Continue reading</h2><div className="grid gap-3 md:grid-cols-2">{related.map((item,index)=><GuideCard guide={item} index={index} key={item.slug}/>)}</div></section>}
+    {!!relatedSlugs.length&&<Suspense fallback={<section className="py-8"><h2 className="text-3xl md:text-5xl font-thin mb-6">Continue reading</h2><GuideGridSkeleton related count={Math.min(relatedSlugs.length,2)}/></section>}><RelatedGuides slugs={relatedSlugs}/></Suspense>}
     <section className="rounded-4xl bg-[#D9D9D9] p-6 sm:p-12 flex flex-col sm:flex-row sm:items-center gap-6 justify-between"><div><h2 className="text-3xl sm:text-5xl font-thin">Find stone for your space.</h2><p className="mt-3 text-neutral-700">Explore the catalogue or ask about your project.</p></div><div className="flex flex-wrap gap-2"><Link className="rounded-full bg-white px-6 py-3 hover:bg-neutral-100" href="/catalogue">Catalogue</Link><Link className="rounded-full bg-black px-6 py-3 text-white hover:bg-neutral-800" href="/#inquire">Inquire</Link></div></section>
   </main>;
 }

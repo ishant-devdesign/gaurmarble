@@ -69,7 +69,7 @@ const fixture=createServer(async(req,res)=>{
    const select=url.searchParams.get("select")??"";
    if(failPublic&&!select.includes("status")){await wait(700);return send({message:"synthetic unavailable"},503);}
    await wait(url.searchParams.get("offset")==="10"?1600:800);
-   const all=Array.from({length:25},(_,i)=>({id:`550e8400-e29b-41d4-a716-44665544${String(i+1000).padStart(4,"0")}`,serial_number:String(i+1),name:`Stone ${i+1}`,status:"published",updated_at:"2026-12-30T00:00:00Z",description:"Fixture stone",entry_tags:[]}));
+   const all=Array.from({length:25},(_,i)=>({id:`550e8400-e29b-41d4-a716-44665544${String(i+1000).padStart(4,"0")}`,serial_number:String(i+1),name:`Stone ${i+1}`,status:"published",updated_at:"2026-12-30T00:00:00Z",description:i===1?"Different-length fixture description with more details. ".repeat(8):"Fixture stone",entry_tags:[]}));
    const offset=Number(url.searchParams.get("offset")??0),limit=Number(url.searchParams.get("limit")??25);
    const rows=url.searchParams.has("filter_tag_0.tag_id")?all.slice(0,1):all;
    const result=rows.slice(offset,offset+limit);
@@ -102,6 +102,13 @@ test("destination skeletons, always-mounted pagination, prefetched request dedup
   await page.goto("http://127.0.0.1:54322/admin/inventory",{waitUntil:"domcontentloaded"});
   await page.locator('[data-skeleton="inventory-card"]').first().waitFor({timeout:8000}).catch(error=>{throw new Error("inventory skeleton missing: "+error.message);});
   await page.getByRole("heading",{name:"Stone 1",exact:true}).waitFor();
+  // Two columns at this viewport: every row shares the tallest card and the footer is anchored.
+  await page.locator("[data-admin-stone]").nth(9).waitFor();
+  await page.waitForTimeout(500);
+  const cardMetrics=await page.locator("[data-admin-stone]").evaluateAll(cards=>cards.map(card=>{const r=card.getBoundingClientRect(),footer=card.lastElementChild.getBoundingClientRect();return {height:r.height,footerInset:r.bottom-footer.bottom};}));
+  assert.ok(cardMetrics.every(c=>Math.abs(c.height-cardMetrics[0].height)<1),"all multi-column admin cards share a common height");
+  assert.ok(cardMetrics.every(c=>Math.abs(c.footerInset-cardMetrics[0].footerInset)<1),"admin card actions anchor at bottom");
+
   const aside=page.locator("aside").first();
   await aside.evaluate(el=>el.dataset.skeletonTest="persistent");
   const sidebar=await aside.boundingBox();

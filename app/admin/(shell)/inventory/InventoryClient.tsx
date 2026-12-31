@@ -414,10 +414,10 @@ export default function InventoryClient() {
 
       {/* Compact inventory bento grid: full data remains visible, no hidden hover controls. */}
       <div aria-busy={loading} className="overflow-y-auto overflow-x-hidden min-h-0 flex-1">
-        <div className="grid grid-cols-1 2xl:grid-cols-2 gap-2 md:gap-3 items-start">
+        <div className="grid grid-cols-1 2xl:grid-cols-2 2xl:auto-rows-fr gap-2 md:gap-3 items-stretch">
           {loading&&<span className="sr-only" role="status">Loading catalogue page {page}</span>}
           {loading ? Array.from({length:pageSize},(_,idx)=><EntryCardSkeleton key={idx}/>) : entries.map((entry,index)=>(
-            <article key={entry.id} style={{animationDelay:`${Math.min(index,5)*20}ms`}} className={`${revealStyles.reveal} rounded-3xl border border-badge-border bg-white p-3 md:p-4 flex flex-col gap-3 min-w-0 transition-colors motion-reduce:transition-none hover:border-gray-300 ${recentId===entry.id?"ring-2 ring-black/15":""}`}>
+            <article data-admin-stone key={entry.id} style={{animationDelay:`${Math.min(index,5)*20}ms`}} className={`${revealStyles.reveal} rounded-3xl border border-badge-border bg-white p-3 md:p-4 flex flex-col gap-3 min-w-0 transition-colors motion-reduce:transition-none hover:border-gray-300 ${recentId===entry.id?"ring-2 ring-black/15":""}`}>
               <div className="flex gap-3 flex-wrap sm:flex-nowrap items-start">
                 <div className="w-24 sm:w-32 md:w-36 aspect-square shrink-0 rounded-2xl overflow-hidden bg-input-background border border-badge-border">
                   {entry.image_url?<img src={entry.image_url} alt={entry.name} loading="lazy" className="w-full h-full object-cover"/>:<div className="w-full h-full flex items-center justify-center flex-col gap-1 text-xs opacity-60"><img src="/image-placeholder.svg" alt="" className="w-12"/>No image</div>}
@@ -435,7 +435,7 @@ export default function InventoryClient() {
                   </div>
                 </div>
               </div>
-              <div className="flex justify-between items-center gap-2 border-t border-badge-border pt-2 flex-wrap">
+              <div className="mt-auto flex justify-between items-center gap-2 border-t border-badge-border pt-2 flex-wrap">
                 <span className="text-xs opacity-60">Updated {entry.updated_at?new Date(entry.updated_at).toLocaleDateString():"—"}</span>
                 <div className="flex gap-2 flex-wrap">
                   <button type="button" aria-label={`Edit ${entry.name}`} onClick={()=>router.push(`/admin/entry/${entry.id}/edit`)} className="rounded-full bg-black text-white px-3 py-2 text-sm font-medium flex items-center gap-2 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-accent"><Edit size={16}/>Edit</button>

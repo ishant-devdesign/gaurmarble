@@ -11,10 +11,15 @@ const guides=seedGuides.map((g,i)=>({id:`550e8400-e29b-41d4-a716-44665544010${i}
 test("guide list, detail and sitemap are crawlable; public reader rejects draft queries; contact info is correct",{timeout:120000},async()=>{
  const requests=[];
  const fixture=createServer((req,res)=>{
-  const u=new URL(req.url,"http://127.0.0.1");requests.push({method:req.method,path:u.pathname,status:u.searchParams.get("status")});
+  const u=new URL(req.url,"http://127.0.0.1");requests.push({method:req.method,path:u.pathname,status:u.searchParams.get("status"),select:u.searchParams.get("select"),slug:u.searchParams.get("slug")});
   res.setHeader("Content-Type","application/json");
   if(req.method!=="GET"||u.searchParams.get("status")!=="eq.published"){res.statusCode=403;res.end(JSON.stringify({message:"Fixture rejected non-published read"}));return;}
-  if(u.pathname==="/rest/v1/guides"){res.end(JSON.stringify(guides));return;}
+  if(u.pathname==="/rest/v1/guides"){
+    const slug=u.searchParams.get("slug");
+    const filtered=slug?.startsWith("eq.")?guides.filter(g=>g.slug===slug.slice(3)):guides;
+    const fields=u.searchParams.get("select").split(",");
+    res.end(JSON.stringify(filtered.map(g=>Object.fromEntries(fields.map(field=>[field,g[field]])))));return;
+  }
   if(u.pathname==="/rest/v1/catalogue_entries"){res.setHeader("Content-Range","0-0/1");res.end(JSON.stringify([stone]));return;}
   res.statusCode=404;res.end("{}");
  });
@@ -35,6 +40,11 @@ test("guide list, detail and sitemap are crawlable; public reader rejects draft 
   for(const g of guides)assert.match(xml,new RegExp(`<loc>https://gaurmarble.com/guides/${g.slug}</loc>`));
   for(const url of ["/catalogue/stone/"+id,"/contact","/privacy","/catalogue-information"])assert.ok(xml.includes("<loc>https://gaurmarble.com"+url+"</loc>"),url);
   assert.ok(requests.every(r=>r.method==="GET"&&r.status==="eq.published"));
+  const guideReads=requests.filter(r=>r.path==="/rest/v1/guides");
+  assert.ok(guideReads.some(r=>!r.slug&&!r.select.includes("blocks")),"index/sitemap read summary fields only");
+  assert.ok(guideReads.some(r=>r.slug==="eq.marble-vs-granite"&&r.select.includes("blocks")),"detail read exact slug with body");
+  assert.ok(guideReads.some(r=>r.slug?.startsWith("in.")&&!r.select.includes("blocks")),"related guides read summary fields only");
+  assert.ok(guideReads.every(r=>!r.select.includes("blocks")||r.slug?.startsWith("eq.")),"no full-body scan");
   console.log("Indexable published guides, stone sitemap and business contact verified without JavaScript; no real data accessed.");
  }catch(error){throw Error(error.message+"\n"+logs);}
  finally{app.kill("SIGTERM");await new Promise(resolve=>fixture.close(resolve));}
