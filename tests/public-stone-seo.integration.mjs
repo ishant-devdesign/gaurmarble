@@ -37,7 +37,7 @@ test("public catalogue HTML and canonical published stone detail work without Ja
   const gone=await fetch(origin+"/catalogue/stone/"+draft);assert.equal(gone.status,404);assert.doesNotMatch(await gone.text(),/Fixture White Marble/);
   const malformed=await fetch(origin+"/catalogue/stone/not-an-id");assert.equal(malformed.status,404);
   const search=await fetch(origin+"/catalogue?q=marble");const searchHtml=await search.text();assert.match(searchHtml,/name="robots" content="noindex, follow"/);
-  assert.match(page,new RegExp('href="/catalogue\?stone='+id+'"'));
+  assert.ok(page.includes('href="/catalogue?stone='+id+'"'));
   if(process.env.GAUR_PLAYWRIGHT_MODULE){
     const {chromium}=await import(process.env.GAUR_PLAYWRIGHT_MODULE);
     const browser=await chromium.launch({executablePath:process.env.GAUR_CHROMIUM_PATH||"/tmp/chromium",headless:true,args:["--no-sandbox","--disable-background-networking"]});
