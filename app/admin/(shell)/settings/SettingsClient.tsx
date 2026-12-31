@@ -278,17 +278,17 @@ export default function SettingsClient({
   }
 
   return (
-    <div className="flex flex-col p-1 md:p-3 flex-1 h-[-webkit-fill-available]">
+    <div className="flex flex-col p-1 md:p-3 flex-1 min-h-0 min-w-0 w-full h-full overflow-hidden">
       {/* Title always visible */}
-      <div className="text-5xl md:text-7xl font-light py-1">Settings</div>
+      <div className="shrink-0 text-4xl sm:text-5xl md:text-7xl font-light py-1">Settings</div>
 
-      <div className="flex gap-1 mt-3 bg-input-background p-1 rounded-full w-fit max-w-full overflow-x-auto whitespace-nowrap" aria-label="Settings sections">
-        <button aria-pressed={tab==="mail"} onClick={()=>setTab("mail")} className={`px-5 py-2 rounded-full text-sm ${tab==="mail"?"bg-black text-white":""}`}>Email settings</button>
-        <button aria-pressed={tab==="sessions"} onClick={()=>setTab("sessions")} className={`px-5 py-2 rounded-full text-sm ${tab==="sessions"?"bg-black text-white":""}`}>Login sessions</button>
-        <button aria-pressed={tab==="device"} onClick={()=>setTab("device")} className={`px-5 py-2 rounded-full text-sm ${tab==="device"?"bg-black text-white":""}`}>Device unlock</button>
-        <button aria-pressed={tab==="notifications"} onClick={()=>setTab("notifications")} className={`px-5 py-2 rounded-full text-sm ${tab==="notifications"?"bg-black text-white":""}`}>Notifications</button>
+      <div className="grid grid-cols-2 md:flex shrink-0 gap-1 mt-2 md:mt-3 bg-input-background p-1 rounded-3xl md:rounded-full w-full md:w-fit max-w-full" aria-label="Settings sections">
+        <button aria-pressed={tab==="mail"} onClick={()=>setTab("mail")} className={`min-h-11 px-2 sm:px-4 md:px-5 py-2 rounded-full text-sm text-center whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent ${tab==="mail"?"bg-black text-white":""}`}>Email settings</button>
+        <button aria-pressed={tab==="sessions"} onClick={()=>setTab("sessions")} className={`min-h-11 px-2 sm:px-4 md:px-5 py-2 rounded-full text-sm text-center whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent ${tab==="sessions"?"bg-black text-white":""}`}>Login sessions</button>
+        <button aria-pressed={tab==="device"} onClick={()=>setTab("device")} className={`min-h-11 px-2 sm:px-4 md:px-5 py-2 rounded-full text-sm text-center whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent ${tab==="device"?"bg-black text-white":""}`}>Device unlock</button>
+        <button aria-pressed={tab==="notifications"} onClick={()=>setTab("notifications")} className={`min-h-11 px-2 sm:px-4 md:px-5 py-2 rounded-full text-sm text-center whitespace-nowrap focus-visible:outline-2 focus-visible:outline-accent ${tab==="notifications"?"bg-black text-white":""}`}>Notifications</button>
       </div>
-      <div key={tab} className={`${revealStyles.reveal} overflow-y-auto mt-3`}>
+      <div key={tab} data-settings-scroll className={`${revealStyles.reveal} flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden mt-3`}>
         {tab==="sessions"&&<LoginSessions/>}
         {tab==="device"&&<DeviceSetup/>}
         {tab==="notifications"&&<PushNotifications/>}
