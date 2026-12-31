@@ -13,7 +13,7 @@ const encode=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
 const token=`${encode({alg:"HS256",typ:"JWT"})}.${encode({sub:id,email,session_id:sessionId,role:"authenticated",exp:Math.floor(Date.now()/1000)+3600})}.ZHVtbXk`;
 const authSession={access_token:token,refresh_token:"dummy",expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,token_type:"bearer",user};
 const cookie=`sb-127-auth-token=base64-${encode(authSession)}`;
-const settings={id,system_email:email,email_app_password:"fixture-secret",smtp_host:"smtp.zoho.in",smtp_port:587,smtp_secure:false,from_name:"Fixture",reply_to:null};
+const settings={id,system_email:"fixture@gmail.com",email_app_password:"fixture-secret",smtp_host:"smtp.zoho.in",smtp_port:587,smtp_secure:false,from_name:"Fixture",reply_to:null};
 const records=[];
 const groupTags=["Color","Thickness","Finish","Stone Type"].map((name,i)=>({id:`550e8400-e29b-41d4-a716-44665544001${i}`,name,slug:name.toLowerCase().replace(" ","-"),icon:"tag",is_system:true,tags:[{id:`550e8400-e29b-41d4-a716-44665544002${i}`,name:`Fixture ${name}`,slug:`fixture-${i}`}]}));
 let chosenTags=[groupTags[0].tags[0].id];
@@ -80,7 +80,8 @@ test("authenticated browser inbox: accepted Gmail reference, legacy/Zoho fallbac
   };
   await show();
   const gmail=page.getByRole("link",{name:"Search for notification in Gmail"});
-  assert.equal(await gmail.getAttribute("href"),"https://mail.google.com/mail/#search/rfc822msgid%3Areal-admin%40fixture.invalid");
+  await page.getByText(/Gmail opens the configured mailbox/).waitFor();
+  assert.equal(await gmail.getAttribute("href"),"https://mail.google.com/mail/?authuser=fixture%40gmail.com#search/rfc822msgid%3Areal-admin%40fixture.invalid");
   assert.equal(await gmail.getAttribute("rel"),"noopener noreferrer");
   assert.equal(await page.getByRole("link",{name:"Compose new reply"}).getAttribute("href"),"mailto:customer@example.invalid");
   await page.getByText("Message-ID reference",{exact:true}).click();
@@ -95,7 +96,7 @@ test("authenticated browser inbox: accepted Gmail reference, legacy/Zoho fallbac
   assert.equal(whatsappUrl.pathname,"/");
   assert.match(whatsappUrl.searchParams.get("text"),/Fixture Customer/);
   // No external link is activated.
-  message.notification_mailbox_provider="zoho_in";
+  message.notification_mailbox_provider="zoho_in";settings.system_email=email;
   await show();
   assert.equal(await page.getByRole("link",{name:"Open Zoho Mail"}).getAttribute("href"),"https://mail.zoho.in/");
   assert.equal(await page.getByRole("link",{name:"Search for notification in Gmail"}).count(),0);

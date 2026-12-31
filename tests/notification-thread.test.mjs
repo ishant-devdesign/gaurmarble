@@ -19,6 +19,11 @@ test("only fixed real provider mailbox destinations, Gmail rfc822msgid exact sea
   assert.equal(notificationThreadLink("zoho_in","<a@b.invalid>").url,"https://mail.zoho.in/");
   assert.equal(notificationThreadLink("gmail",null).exactSearch,false);
   assert.equal(notificationThreadLink("custom","<a@b.invalid>"),null);
+  const selected=new URL(notificationThreadLink("gmail","<real-id@fixture.invalid>","team@gmail.com").url);
+  assert.equal(selected.searchParams.get("authuser"),"team@gmail.com");
+  assert.equal(decodeURIComponent(selected.hash),"#search/rfc822msgid:real-id@fixture.invalid");
+  assert.equal(new URL(notificationThreadLink("gmail","<real-id@fixture.invalid>","a@example.invalid?x=bad").url).searchParams.has("authuser"),false);
+  assert.equal(new URL(notificationThreadLink("zoho_in","<a@b.invalid>","team@gmail.com").url).searchParams.has("authuser"),false);
 });
 
 test("reject malformed and injected Message-IDs, compose only deliberate new mail without headers", () => {

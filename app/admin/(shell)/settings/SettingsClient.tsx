@@ -238,6 +238,16 @@ export default function SettingsClient({
     }
   }
 
+  const [mailCheck,setMailCheck]=useState<{busy:boolean;message:string;success:boolean}>({busy:false,message:"",success:false});
+  async function verifyMail(){
+    setMailCheck({busy:true,message:"",success:false});
+    try{
+      const result=await fetch("/api/admin/settings/verify-mail",{method:"POST"});
+      const data=await result.json().catch(()=>null);
+      setMailCheck({busy:false,message:result.ok&&data?.success?data.message:data?.error||"Could not verify the mail connection.",success:result.ok&&data?.success===true});
+    }catch{setMailCheck({busy:false,message:"Could not verify the mail connection.",success:false});}
+  }
+
   async function saveSettings() {
     if (!settings) return;
     setSaving(true);
@@ -341,6 +351,13 @@ export default function SettingsClient({
               />
               <span className="text-sm">Use secure SMTP (SSL)</span>
             </div>
+
+            <section className="rounded-3xl border border-input-border bg-white p-4 space-y-2">
+              <h2 className="text-lg font-medium">Mail connection check</h2>
+              <p className="text-sm text-neutral-600">Owner only. Verify the saved SMTP login without sending an email. Save any intended changes first.</p>
+              <button type="button" disabled={saving||mailCheck.busy} onClick={()=>void verifyMail()} className="rounded-full border border-input-border bg-background px-4 py-3 text-sm hover:bg-black hover:text-white disabled:opacity-50">{mailCheck.busy?"Checking connection…":"Check saved connection"}</button>
+              {mailCheck.message&&<p role="status" className={`text-sm ${mailCheck.success?"text-green-800":"text-amber-800"}`}>{mailCheck.message}</p>}
+            </section>
 
             <CustomButton
               disabled={saving}

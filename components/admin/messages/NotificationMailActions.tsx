@@ -17,22 +17,22 @@ const button = "inline-flex items-center gap-2 rounded-full border border-badge-
 
 export default function NotificationMailActions({ email, name, quoteCount, status, messageId, provider }: Props) {
   const showAlert = useAlert();
-  const [currentProvider, setCurrentProvider] = useState<string | null>(null);
+  const [currentMailbox, setCurrentMailbox] = useState<{provider:string;address:string}|null>(null);
   useEffect(() => {
-    if (provider) return;
     const abort = new AbortController();
     // Legacy rows have no historical provider. Use the current setting only as
     // an explicitly labeled fallback; never request or expose mail credentials.
     void fetch("/api/admin/settings/get", { signal: abort.signal, cache: "no-store" })
       .then(response => response.ok ? response.json() : null)
       .then(data => {
-        if (!abort.signal.aborted && data?.settings) setCurrentProvider(mailboxProvider(data.settings.smtp_host, data.settings.system_email));
+        if (!abort.signal.aborted && data?.settings) setCurrentMailbox({provider:mailboxProvider(data.settings.smtp_host,data.settings.system_email),address:typeof data.settings.system_email==="string"?data.settings.system_email:""});
       }).catch(() => {});
     return () => abort.abort();
   }, [provider]);
   const id = normalizeMessageId(messageId);
-  const knownProvider = provider ?? currentProvider;
-  const link = notificationThreadLink(knownProvider, id);
+  const knownProvider = provider ?? currentMailbox?.provider;
+  const accountHint=currentMailbox?.provider===knownProvider?currentMailbox?.address:undefined;
+  const link = notificationThreadLink(knownProvider, id,accountHint);
   const hasNotification = status === "sent" || status === "admin_sent";
   const failed = status === "failed" || status === "pending";
   const newReply = newReplyLink(email);
@@ -56,6 +56,7 @@ export default function NotificationMailActions({ email, name, quoteCount, statu
       </p>}
       {link && !link.exactSearch && id && <p className="text-xs text-neutral-600">This provider does not have a verified exact-thread web link. Open its mailbox and search for the notification using the copied reference or subject.</p>}
       {!provider && link && <p className="text-xs text-neutral-600">Mailbox link uses the current system settings, not a verified historical mailbox.</p>}
+      {knownProvider==="gmail"&&accountHint&&<p className="text-xs text-neutral-600">Gmail opens the configured mailbox <strong>{accountHint}</strong>. If the sending mailbox was changed since this inquiry, switch to the original account.</p>}
       {!link && <p className="text-xs text-neutral-600">No known webmail link is configured; use your normal mail application and search for the notification.</p>}
       <div className="flex flex-wrap gap-2">
         {link && <a href={link.url} target="_blank" rel="noopener noreferrer" className={button}><ArrowUpRight size={16} /> {link.name}</a>}
