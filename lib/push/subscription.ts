@@ -1,3 +1,5 @@
+import {inquiryAlertTemplateValues} from "../whatsapp/inquiry-alert.ts";
+import type {InquiryShare} from "../inquiry/whatsapp-share.ts";
 export type PushRegistration = {endpoint:string;keys:{p256dh:string;auth:string}};
 export function parsePushRegistration(value:unknown):PushRegistration|null {
  if(!value||typeof value!=="object")return null;
@@ -12,6 +14,17 @@ export function parsePushRegistration(value:unknown):PushRegistration|null {
   return {endpoint:u.href,keys:{p256dh:k.p256dh,auth:k.auth}};
  } catch {return null;}
 }
-export function inquiryPushPayload(requestId:string) {
- return JSON.stringify({title:"Gaur Marble & Granite",body:"New website inquiry. Tap to open.",requestId});
+// Private is deliberately the default. Reuse exactly the bounded WhatsApp
+// template fields, putting sender and concern first for small notification UI.
+export const MAX_PUSH_PREVIEW_BYTES=3000;
+export function inquiryPushPayload(requestId:string,inquiry?:InquiryShare|null) {
+ const generic={title:"Gaur Marble & Granite",body:"New website inquiry. Tap to open.",requestId};
+ if(!inquiry)return JSON.stringify(generic);
+ try{
+  const [name,email,phone,stones,notes]=inquiryAlertTemplateValues(inquiry);
+  const body=[`Name: ${name}`,`Project notes: ${notes}`,`Selected stones: ${stones}`,`Email: ${email}`,`Phone: ${phone}`,"Tap to open full inquiry."].join("\n");
+  const payload=JSON.stringify({...generic,body,preview:"detailed"});
+  // Keep encrypted Web Push records well below common 4 KiB provider limits.
+  return Buffer.byteLength(payload,"utf8")<=MAX_PUSH_PREVIEW_BYTES?payload:JSON.stringify(generic);
+ }catch{return JSON.stringify(generic)}
 }
