@@ -1,7 +1,7 @@
 /**
  * Small, offline reference library from the Natural Stone Institute's stone
  * variety pages, checked 31 December 2026. Summaries are original paraphrases.
- * No external search, image upload, scraped results or slab-identification claim.
+ * No external search or image upload is performed by this library; it never identifies a particular slab.
  */
 export type MaterialReference = {
   key: string;
@@ -22,8 +22,8 @@ const references: MaterialReference[] = [
     summary:"Marble is commonly considered for floors, wall finishes, and architectural accents. Many true marbles contain calcite, which can be affected by mild acids.",
     publicNote:"For material background, the Natural Stone Institute describes marble as a common choice for architectural finishes. Many true marbles need particular care around acids, so confirm the specification for this slab."},
   {key:"granite",name:"Granite",href:NSI+"/stoneprofessionals/varieties/granite/",
-    summary:"Granite is a familiar dimension-stone category for flooring, countertops, table surfaces and exterior cladding. Commercial granite covers a range of rocks; the actual product and finish matter.",
-    publicNote:"The Natural Stone Institute describes granite as a widely used material for worktops, floors and cladding. That is general material information; discuss the characteristics and intended application of this particular stone."},
+    summary:"Granite is commonly chosen for floors, worktops and cladding. Many granites have good resistance to wear and scratches, but the actual stone, finish and installation determine its performance.",
+    publicNote:"The Natural Stone Institute notes granite is widely used for worktops, flooring and cladding, and many granites resist abrasion well. Discuss the characteristics and intended application of this particular stone before specifying it."},
   {key:"onyx",name:"Onyx",href:marble,
     summary:"Decorative onyx in the dimension-stone trade is often discussed for its colour and, in many varieties, translucency. It can be sensitive to chemical and abrasive exposure.",
     publicNote:"The Natural Stone Institute discusses decorative onyx for its visual appeal. Characteristics such as translucency and care requirements vary, so inspect this particular material."},
