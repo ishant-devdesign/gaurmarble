@@ -9,6 +9,7 @@ const dimension = { label: "US Geological Survey — Dimension stone", href: "ht
 export const seedGuides: Guide[] = [
   {
     slug: "marble-vs-granite",
+    cover: {src:"/guides/marble-vs-granite.webp",alt:"Editorial illustration comparing pale marble veining with dark granite grain"},
     title: "Marble or granite? Choose for the room, not just the colour",
     excerpt: "A practical comparison for kitchen counters, living rooms, vanities and outdoor spaces, with questions to ask before you commit.",
     category: "Material selection",
@@ -33,6 +34,7 @@ export const seedGuides: Guide[] = [
   },
   {
     slug: "stone-finishes",
+    cover: {src:"/guides/stone-finishes.webp",alt:"Illustration of three stone finish swatches with different surface textures"},
     title: "Polished, honed or textured: what a stone finish changes",
     excerpt: "Understand sheen, touch, everyday marks and the questions that matter when selecting a surface finish.",
     category: "Design & finish",
@@ -57,6 +59,7 @@ export const seedGuides: Guide[] = [
   },
   {
     slug: "stone-care",
+    cover: {src:"/guides/stone-care.webp",alt:"Illustrated stone surface and water droplet for care guidance"},
     title: "A simple care routine for marble and granite",
     excerpt: "Clean everyday spills safely, understand sealing and recognise when a mark needs professional attention.",
     category: "Care & maintenance",
@@ -78,6 +81,7 @@ export const seedGuides: Guide[] = [
   },
   {
     slug: "measure-for-stone-quotation",
+    cover: {src:"/guides/measure-for-stone-quotation.webp",alt:"Dimensioned floor plan illustration for a stone quantity estimate"},
     title: "How to prepare dimensions for a stone quotation",
     excerpt: "A straightforward measuring checklist for floors, walls and counters — plus a worked square-foot example.",
     category: "Project planning",
@@ -103,6 +107,7 @@ export const seedGuides: Guide[] = [
   },
   {
     slug: "buying-natural-stone",
+    cover: {src:"/guides/buying-natural-stone.webp",alt:"Illustrated stone sample alongside a buyer checklist"},
     title: "Six questions to ask before buying natural stone",
     excerpt: "Learn how to compare trade names, actual slabs, provenance, dimensions, quotation scope and installation requirements.",
     category: "Buyer checklist",
