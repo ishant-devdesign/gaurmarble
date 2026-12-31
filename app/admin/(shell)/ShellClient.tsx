@@ -136,9 +136,9 @@ export default function ShellClient({
   }, []);
 
   return (
-    <SessionGate><div className="flex flex-col lg:flex-row h-screen w-full overflow-hidden bg-background text-foreground p-3 gap-3">
+    <SessionGate><div className="flex flex-col lg:flex-row h-[100dvh] w-full overflow-hidden bg-background text-foreground p-3 gap-3">
       <Sidebar onNavigate={navigate} />
-      <main className="flex-1 bg-card-background rounded-4xl flex flex-col p-3 h-[calc(100vh-200px)] lg:h-full">
+      <main className="flex-1 min-h-0 min-w-0 bg-card-background rounded-4xl flex flex-col p-3 lg:h-full">
         <ContentTransition key={displayPath} direction={direction} leaving={leaving}>{showingSkeleton?<AdminRouteSkeleton route={adminRoute(displayPath)}/>:children}</ContentTransition>
       </main>
     </div></SessionGate>
