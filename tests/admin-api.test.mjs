@@ -91,6 +91,9 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
   // Real callback route, synthetic GoTrue verify response, no actual email or OTP.
   const callback=await fetch("http://127.0.0.1:54322/api/admin/auth/callback?token_hash=synthetic",{redirect:"manual"});
   assert.equal(callback.status,307);assert.match(callback.headers.get("location"),/\/admin\/inventory$/);assert.match(callback.headers.get("set-cookie")??"",/sb-127-auth-token/);
+  const pkce=await fetch("http://127.0.0.1:54322/api/admin/auth/callback?code=synthetic",{redirect:"manual",headers:{cookie:`sb-127-auth-token-code-verifier=base64-${encode("fixture-verifier")}`}});
+  assert.equal(pkce.status,307);assert.match(pkce.headers.get("location"),/\/admin\/inventory$/);assert.match(pkce.headers.get("set-cookie")??"",/sb-127-auth-token/);
+
   const [status,data]=await api("/api/admin/settings/get"); assert.equal(status,200);assert.equal(data.settings.provider,"zoho");assert.ok(!("email_app_password" in data.settings));assert.equal(data.settings.system_email,email);
   assert.equal((await api("/api/admin/settings/update",{...settings,email_app_password:"",provider:"zoho"}))[0],200);
   const patch=records.find(row=>row.path==="/rest/v1/system_settings").body;assert.ok(!("provider" in patch));assert.ok(!("email_app_password" in patch));assert.equal(patch.smtp_host,settings.smtp_host);
