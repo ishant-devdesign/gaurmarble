@@ -45,7 +45,7 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
  const browser=await chromium.launch({executablePath:process.env.GAUR_CHROMIUM_PATH||"/tmp/chromium",headless:true,ignoreDefaultArgs:["--disable-dev-shm-usage"],args:["--no-sandbox","--disable-background-networking","--disable-gpu"]});
  const png=await sharp({create:{width:500,height:500,channels:3,background:{r:199,g:174,b:146}}}).png().toBuffer();
  const secondPng=await sharp({create:{width:480,height:510,channels:3,background:{r:214,g:202,b:190}}}).png().toBuffer();
- const changes=[];let firstUpdateError=true;let uploadSequence=0;const remoteReads=[];
+ const changes=[];const materialRequests=[];let firstUpdateError=true;let uploadSequence=0;const remoteReads=[];
  try{
   for(let i=0;i<120;i++){try{if((await fetch(origin+"/favicon.ico")).ok)break;}catch{}await new Promise(r=>setTimeout(r,250));}
   async function context(reducedMotion,mobile=false){
@@ -67,6 +67,10 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
     if(path===`/api/admin/catalogue/${editId}`)return answer({entry:existing,tagIds:["onyx","polished","thick"]});
     if(path==="/api/admin/catalogue/check-serial")return answer({exists:false});
     if(path==="/api/admin/catalogue/list")return answer({entries:[{...existing,tags:[]}],totalCount:1,totalPages:1});
+    if(path==="/api/admin/catalogue/material-search"){
+      materialRequests.push({body:request.postData(),consent:request.headers()["x-gaur-material-consent"]});
+      return answer({results:[{id:1,title:"Fixture Marble",snippet:"Marble is used in flooring and wall cladding.",href:"https://en.wikipedia.org/?curid=1"}]});
+    }
     if(path.startsWith("/api/admin/catalogue/")&&request.method()==="POST"){
       const stage=path.split("/").at(-1);let data;try{data=request.postDataJSON();}catch{data=null;}
       changes.push({stage,data});
@@ -135,7 +139,15 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
   await p.getByRole("button",{name:"Remove suggested tag Uniform"}).click();
   await p.getByRole("button",{name:"Apply suggested tag Uniform"}).waitFor();
   await p.getByRole("button",{name:"Apply suggested tag Uniform"}).click();
-  assert.equal(changes.length,0,"photo analysis and guide must not write");
+  const search=p.getByRole("region",{name:"Stone name reference search"});
+  assert.equal(await search.getByRole("button",{name:"Search stone name"}).isDisabled(),true);
+  await search.getByRole("checkbox",{name:/Only this stone name/}).check();
+  await search.getByRole("button",{name:"Search stone name"}).click();
+  await search.getByRole("link",{name:"Fixture Marble"}).waitFor();
+  await search.getByRole("button",{name:"Review this reference"}).click();
+  assert.ok(await search.getByRole("button",{name:"Apply my reviewed research"}).isDisabled());
+  assert.deepEqual(materialRequests,[{body:"Mango Marble",consent:"search-stone-name"}]);
+  assert.equal(changes.length,0,"photo analysis, name research and guide must not write");
   console.log("Visual suggestions reviewed without writes");
   await p.getByRole("button",{name:"Next",exact:true}).click();
   await p.getByText("Step 2 of 3 · Classification",{exact:true}).waitFor();
