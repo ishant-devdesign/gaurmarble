@@ -330,3 +330,73 @@ export async function analysePhoto(source: PhotoSource, signal: AbortSignal, exc
   matches.sort((a,b) => b.score - a.score);
   return { descriptor, groups, matches: matches.slice(0,3), total, compared, warnings };
 }
+
+
+export type GuideQuestion = {
+  id: string; label: string; detail: string; kind: "name" | "tag"; groupName?: string;
+  choices: { id: string; label: string }[]; placeholder: string;
+};
+export type GuideAnswer = { mode: "tag"; id: string } | { mode: "other"; text: string } | { mode: "skip" };
+export type GuidedDraft = { title: string; description: string; tagIds: string[] };
+
+const clean = (value: string, max: number) => value.trim().replace(/\s+/g," ").slice(0,max);
+
+export function buildPhotoGuideQuestions(title: string, selectedTagIds: string[], groups: TagGroup[], visual?: PhotoDescriptor): GuideQuestion[] {
+  const questions: GuideQuestion[] = [];
+  const generic = !title.trim() || (visual && title.trim().toLowerCase() === suggestedTitle(visual).toLowerCase()) ||
+    /^(black|white|gray|grey|beige|brown|red|yellow|green|blue|purple) stone$/i.test(title.trim());
+  if (generic) questions.push({
+    id:"trade-name", label:"Do you know this stone’s actual trade name?", detail:"Use a verified name if known. Otherwise keep a simple visual title; resemblance alone cannot establish identity.",
+    kind:"name", choices:[], placeholder:"Known stone or trade name",
+  });
+  const selected = new Set(selectedTagIds);
+  const relevant = [
+    { kind:"material", label:"What type of stone is this?", detail:"Choose the actual known stone type, not one guessed from its appearance." },
+    { kind:"color", label:"Which colour best describes this stone?", detail:"Confirm the catalogue colour from the real stone or its known specifications." },
+    { kind:"finish", label:"What is the confirmed finish?", detail:"Only answer if you know the actual finish. A photo cannot reliably tell us." },
+    { kind:"thickness", label:"Do you know the stone’s thickness?", detail:"Use the actual measurement if verified, or skip and enter it during classification." },
+  ];
+  for (const question of relevant) {
+    if (questions.length >= 4) break;
+    const group = groups.find(g => question.kind === "thickness" ? /thickness/i.test(g.name) : groupKind(g.name) === question.kind);
+    if (!group || group.tags.some(tag => selected.has(tag.id))) continue;
+    questions.push({ id:group.id, label:question.label, detail:question.detail, kind:"tag", groupName:group.name,
+      choices:group.tags.map(tag=>({id:tag.id,label:tag.name})),placeholder:`Other verified ${group.name.toLowerCase()}` });
+  }
+  return questions;
+}
+
+export function buildGuidedDraft(input: {
+  title: string; selectedTagIds: string[]; groups: TagGroup[]; visual?: PhotoDescriptor;
+  questions: GuideQuestion[]; answers: Record<string,GuideAnswer>; note?: string; variant?: number;
+}): GuidedDraft {
+  let title = clean(input.title,120);
+  const selected = new Set(input.selectedTagIds);
+  const added = new Set<string>();
+  const userDetails: string[] = [];
+  for (const question of input.questions) {
+    const answer = input.answers[question.id];
+    if (!answer || answer.mode === "skip") continue;
+    if (question.kind === "name" && answer.mode === "other") {
+      const value=clean(answer.text,120);
+      if (value) title=value;
+    } else if (answer.mode === "tag") {
+      const group=input.groups.find(group=>group.id===question.id);
+      if (group?.tags.some(tag=>tag.id===answer.id) && question.choices.some(choice=>choice.id===answer.id)) {
+        if (!selected.has(answer.id)) added.add(answer.id);
+        selected.add(answer.id);
+        if (/thickness/i.test(group.name)) { const known=group.tags.find(tag=>tag.id===answer.id); if(known)userDetails.push(`${group.name}: ${known.name}`); }
+      }
+    } else if (answer.mode === "other" && question.groupName) {
+      const detail=clean(answer.text,180);
+      if(detail)userDetails.push(`${question.groupName}: ${detail}`);
+    }
+  }
+  if (!title && input.visual) title=suggestedTitle(input.visual);
+  if (!title) return {title:"",description:"",tagIds:[...added]};
+  let description=descriptionVariant(title,[...selected],input.groups,input.variant??0,input.visual);
+  if (userDetails.length) description += " Additional confirmed details: " + userDetails.join("; ") + ".";
+  const note=clean(input.note??"",400);
+  if(note) description += " " + note;
+  return {title,description,tagIds:[...added]};
+}

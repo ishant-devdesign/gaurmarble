@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  describePixels, visualSimilarity, colorTagIds, candidateTags, suggestedTitle, descriptionVariant, approvedReferenceUrl, analysePhoto, approvedStoredPhotoUrl, choosePhotoSource, visualAppearance, describePhotoSource, suggestVisualTags,
+  describePixels, visualSimilarity, colorTagIds, candidateTags, suggestedTitle, descriptionVariant, approvedReferenceUrl, analysePhoto, approvedStoredPhotoUrl, choosePhotoSource, visualAppearance, describePhotoSource, suggestVisualTags, buildPhotoGuideQuestions, buildGuidedDraft,
 } from "../lib/catalogue/photo-assist.ts";
 
 function patch(rgb, size = 8) {
@@ -202,4 +202,39 @@ test("visual tag suggestions only contain measurable existing colour and pattern
   const even = suggestVisualTags(patch([120,120,120]),taxonomy);
   assert.deepEqual(even.map(tag=>tag.id),["grey","uniform"]);
   assert.ok(even.every(tag=>tag.reason.includes("photo")));
+});
+
+
+test("guide asks at most four uncertain fields, skips confirmed tags and keeps named entries", () => {
+  const taxonomy=[...groups];
+  const visual=patch([199,174,146]);
+  const empty=buildPhotoGuideQuestions("",[],taxonomy,visual);
+  assert.equal(empty.length,4);
+  assert.equal(empty[0].id,"trade-name");
+  assert.ok(empty.every(q=>q.kind==="name"||q.choices.every(c=>taxonomy.some(g=>g.tags.some(t=>t.id===c.id)))));
+  const named=buildPhotoGuideQuestions("Mango",["marble","beige"],taxonomy,visual);
+  assert.ok(!named.some(q=>["trade-name","types","colors"].includes(q.id)));
+  assert.ok(named.some(q=>q.id==="surface"));
+  assert.equal(buildPhotoGuideQuestions("Mango",["marble","beige","polished","thickness"],taxonomy,visual).length,0);
+});
+
+test("only validated existing taxonomy answers become proposed tags; notes and Other stay editable text",()=>{
+  const visual=patch(i=>i%2?[235,235,235]:[65,65,65]);
+  const questions=buildPhotoGuideQuestions("",[],groups,visual);
+  const answer={
+    "trade-name":{mode:"other",text:"Verified Mango"},
+    types:{mode:"tag",id:"marble"},
+    colors:{mode:"tag",id:"unlisted"},
+    surface:{mode:"other",text:"Honed, confirmed by supplier"},
+  };
+  const result=buildGuidedDraft({title:"",selectedTagIds:[],groups,visual,questions,answers:answer,note:"Sample inspected by owner."});
+  assert.equal(result.title,"Verified Mango");
+  assert.deepEqual(result.tagIds,["marble"]);
+  assert.match(result.description,/Verified Mango/);
+  assert.match(result.description,/light-and-dark contrast/);
+  assert.match(result.description,/Honed, confirmed by supplier/);
+  assert.match(result.description,/Sample inspected by owner/);
+  assert.doesNotMatch(result.description,/unlisted|Italy|20 mm|Flooring/);
+  const skip=buildGuidedDraft({title:"Mango",selectedTagIds:["marble"],groups,visual,questions:buildPhotoGuideQuestions("Mango",["marble"],groups,visual),answers:{surface:{mode:"skip"}}});
+  assert.equal(skip.title,"Mango");assert.deepEqual(skip.tagIds,[]);assert.doesNotMatch(skip.description,/Polished/);
 });

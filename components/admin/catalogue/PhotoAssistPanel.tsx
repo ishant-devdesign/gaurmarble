@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ScanEye, RefreshCw, Info, Plus, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import PhotoGuideDialog from "./PhotoGuideDialog";
 import {
   analysePhoto, approvedReferenceUrl, choosePhotoSource, candidateTags, describePhotoSource, descriptionVariant, loadAssistTags, visualAppearance,
-  suggestedTitle, suggestVisualTags, type PhotoAnalysis, type PhotoSource, type TagGroup,
+  suggestedTitle, suggestVisualTags, buildPhotoGuideQuestions, type GuideQuestion, type GuidedDraft, type PhotoAnalysis, type PhotoSource, type PhotoDescriptor, type TagGroup,
 } from "@/lib/catalogue/photo-assist";
 
 export type PhotoAssistPatch = { title?: string; description?: string; tagIds?: string[]; removeTagIds?: string[] };
@@ -32,6 +33,8 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
   const [groups, setGroups] = useState<TagGroup[]>([]);
   const [descriptionDraft, setDescriptionDraft] = useState<{ source: PhotoSource | null; title: string; tags: string; value: string; index: number; usedPhoto: boolean; warning: string } | null>(null);
   const [descriptionLoading, setDescriptionLoading] = useState(false);
+  const [guide, setGuide] = useState<{source:PhotoSource|null; questions:GuideQuestion[]; groups:TagGroup[]; visual?:PhotoDescriptor; fromDescription:boolean}|null>(null);
+  const lastGuidedSource=useRef<PhotoSource|null|undefined>(undefined);
   const controller = useRef<AbortController | null>(null);
   const descriptionController = useRef<AbortController | null>(null);
 
@@ -47,6 +50,15 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
   const draftForSource = descriptionDraft?.source === source ? descriptionDraft : null;
   const draftCurrent = draftForSource?.title === title && draftForSource.tags === tagSignature ? draftForSource : null;
 
+  function promptGuide(known:TagGroup[],visual:PhotoDescriptor|undefined, fromDescription:boolean, force=false) {
+    if (!force && lastGuidedSource.current===source) return false;
+    const questions=buildPhotoGuideQuestions(title,selectedTagIds,known,visual);
+    if (!questions.length) return false;
+    lastGuidedSource.current=source;
+    setGuide({source,questions,groups:known,visual,fromDescription});
+    return true;
+  }
+
   async function run() {
     if (!source || busy || descriptionLoading) return;
     controller.current?.abort();
@@ -60,6 +72,7 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
       setAnalysis({ source, value });
       setExcludedSuggestionIds(new Set());
       setGroups(value.groups);
+      promptGuide(value.groups,value.descriptor,false);
     } catch (failure) {
       if (!request.signal.aborted)
         setError(failure instanceof Error ? failure.message : "Could not analyse this photo. You can continue manually.");
@@ -77,8 +90,8 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
     setPending(null);
   }
 
-  async function generateDescription() {
-    if (!title.trim() || descriptionLoading || busy) return;
+  async function generateDescription(forceGuide=false) {
+    if ((!title.trim()&&!source) || descriptionLoading || busy) return;
     const request = new AbortController();
     descriptionController.current?.abort();
     descriptionController.current = request;
@@ -92,16 +105,31 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
         try { visual = await describePhotoSource(source, request.signal); }
         catch { if (request.signal.aborted) return; warning = "Current photo could not be read. This draft uses only the confirmed title and available tags."; }
       }
-      if (!known.length && selectedTagIds.length) {
+      if (!known.length) {
         try { known = await loadAssistTags(request.signal); }
         catch { if (request.signal.aborted) return; warning += (warning ? " " : "") + "Some confirmed tags could not be loaded."; }
       }
       if (request.signal.aborted) return;
       setGroups(known);
+      if (promptGuide(known,visual,true,forceGuide)) return;
+      if(!title.trim()) { setError("Enter a verified name or choose the visual title suggestion to draft a description."); return; }
       setDescriptionDraft({ source, title, tags: tagSignature, value: descriptionVariant(title, selectedTagIds, known, index, visual), index, usedPhoto: !!visual, warning });
     } finally {
       if (descriptionController.current === request) setDescriptionLoading(false);
     }
+  }
+
+  function acceptGuide(draft:GuidedDraft){
+    if(guide?.source!==source)return;
+    onApply({title:draft.title,description:draft.description,tagIds:draft.tagIds});
+    setGuide(null);
+  }
+  function skipGuide(){
+    if(guide?.fromDescription && title.trim()){
+      const value=descriptionVariant(title,selectedTagIds,guide.groups,0,guide.visual);
+      setDescriptionDraft({source,title,tags:tagSignature,value,index:0,usedPhoto:!!guide.visual,warning:""});
+    }
+    setGuide(null);
   }
 
   function toggleSuggestedTag(id: string) {
@@ -199,7 +227,8 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
       <div className="border-t border-input-border pt-3 space-y-2">
         <h4 className="text-sm font-medium">Description helper</h4>
         <p className="text-xs text-neutral-600">Drafts a description from the current photo’s measured colour, tonal contrast and visual detail, alongside your confirmed title and tags. Review and edit before saving; it does not identify stone species or invent specifications.</p>
-        <button type="button" className={secondary + " flex gap-2 items-center"} disabled={!title.trim() || descriptionLoading || busy} onClick={generateDescription}><RefreshCw size={15} /> {descriptionLoading ? "Preparing…" : draftForSource ? "Regenerate description" : "Draft description"}</button>
+        <button type="button" className={secondary + " flex gap-2 items-center"} disabled={(!title.trim()&&!source) || descriptionLoading || busy} onClick={()=>void generateDescription()}><RefreshCw size={15} /> {descriptionLoading ? "Preparing…" : draftForSource ? "Regenerate description" : "Draft description"}</button>
+        {(source||title.trim()) && <button type="button" className={secondary} disabled={descriptionLoading||busy} onClick={()=>void generateDescription(true)}>Answer quick questions</button>}
         {draftForSource && <div className="space-y-2 rounded-2xl bg-white p-3">
           <p className="text-xs text-neutral-600">{draftForSource.usedPhoto ? "Based on current photo and confirmed details" : "Based on confirmed details only"}</p>
           {!draftCurrent && <p className="text-xs text-amber-800" role="status">The title or tags changed. Regenerate to update this draft before applying it.</p>}
@@ -208,6 +237,7 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
           <button type="button" className={primary} disabled={!draftCurrent} onClick={() => { if (draftCurrent) onApply({ description: draftCurrent.value }); }}>{description.trim() ? "Replace description with draft" : "Use this description"}</button>
         </div>}
       </div>
+      {guide&&guide.source===source&&<PhotoGuideDialog questions={guide.questions} title={title} selectedTagIds={selectedTagIds} groups={guide.groups} visual={guide.visual} onApply={acceptGuide} onSkip={skipGuide}/>}
     </section>
   );
 }

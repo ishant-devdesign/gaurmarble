@@ -157,7 +157,9 @@ export default function EditEntryPage({
   if (!state) return null;
   const missing=missingRequiredGroups(tagGroups,state.selectedTagIds);
   const missingBlocking=state.status==="published"?newlyMissingGroups(tagGroups,originalTags,state.selectedTagIds):missing;
-  const canSave=!loadingTags&&!tagError&&!missingBlocking.length&&(state.status==="published"||tagsConfirmed);
+  const classificationsChanged=JSON.stringify([...state.selectedTagIds].sort())!==JSON.stringify([...originalTags].sort());
+  const needsTagReview=state.status!=="published"||classificationsChanged;
+  const canSave=!loadingTags&&!tagError&&!missingBlocking.length&&(!needsTagReview||tagsConfirmed);
 
   /* Step-1 validation */
   const isStep1Valid =
@@ -293,7 +295,7 @@ export default function EditEntryPage({
 
               <div className="rounded-2xl bg-input-background border border-badge-border p-3 text-sm space-y-2">
                 {missingBlocking.length>0?<p role="status">Required tags missing: {missingBlocking.join(", ")}.</p>:missing.length>0?<p>Legacy entry: {missing.join(", ")} still missing. Existing gaps are allowed for unrelated edits; add these details when known.</p>:<p>All four required tag groups selected.</p>}
-                {state.status!=="published"&&!missingBlocking.length&&<label className="flex gap-2"><input type="checkbox" checked={tagsConfirmed} onChange={e=>setTagsConfirmed(e.target.checked)}/><span>I reviewed and confirm these tags are accurate.</span></label>}
+                {needsTagReview&&!missingBlocking.length&&<label className="flex gap-2"><input type="checkbox" checked={tagsConfirmed} onChange={e=>setTagsConfirmed(e.target.checked)}/><span>I reviewed and confirm these tags are accurate.</span></label>}
               </div>
               <div className="flex justify-between">
                 <button
