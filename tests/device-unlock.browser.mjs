@@ -129,7 +129,7 @@ test("device setup skip, PIN and virtual platform verification through real app 
   // interception, so all three routes render the actual protected shell.
   await context.unroute(`${origin}/admin/inventory`);
   await page.goto(origin+"/admin/inventory");
-  await page.getByText("Catalogue Management",{exact:true}).waitFor({state:"visible"});
+  await page.locator("[data-inventory-toolbar]").waitFor({state:"visible"});
   const sidebarVersion=row.lock_version;
   const noPrompt=async label=>{
    assert.equal((await status()).body.locked,false,label+" retains valid lease");
@@ -140,13 +140,13 @@ test("device setup skip, PIN and virtual platform verification through real app 
   await page.getByRole("button",{name:"Open admin navigation"}).click();
   await page.getByRole("button",{name:"Tags",exact:true}).click();
   await page.waitForURL(origin+"/admin/tags");
-  await page.getByText("Tags Management",{exact:true}).waitFor({state:"visible"});
+  await page.getByText("New Group",{exact:true}).waitFor({state:"visible"});
   await noPrompt("Tags");
   // Reverify on return from brief background, then navigate to another route.
   await visibility(true);
-  await page.getByText("Tags Management",{exact:true}).waitFor({state:"hidden"});
+  await page.getByText("New Group",{exact:true}).waitFor({state:"hidden"});
   await visibility(false);
-  await page.getByText("Tags Management",{exact:true}).waitFor({state:"visible"});
+  await page.getByText("New Group",{exact:true}).waitFor({state:"visible"});
   await noPrompt("Tags after tab switch");
   await page.getByRole("button",{name:"Open admin navigation"}).click();
   await page.getByRole("button",{name:"Messages",exact:true}).click();
@@ -156,7 +156,7 @@ test("device setup skip, PIN and virtual platform verification through real app 
   await page.getByRole("button",{name:"Open admin navigation"}).click();
   await page.getByRole("button",{name:"Catalogue",exact:true}).click();
   await page.waitForURL(origin+"/admin/inventory");
-  await page.getByText("Catalogue Management",{exact:true}).waitFor({state:"visible"});
+  await page.locator("[data-inventory-toolbar]").waitFor({state:"visible"});
   await noPrompt("Catalogue again");
   // Restore the minimal unrelated destination for remainder of lock ceremony test.
   await context.route(`${origin}/admin/inventory`,route=>route.fulfill({status:200,body:"Inventory destination"}));
