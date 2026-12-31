@@ -35,12 +35,15 @@ test('admin magic-link accepts Enter and click, validates email and deduplicates
    await field.waitFor();
    await field.fill('invalid');await field.press('Enter');await page.waitForTimeout(150);assert.equal(authorizations,0);
    await field.fill(email);await field.press('Enter');await page.getByText('This email is not authorized to access the admin panel.',{exact:true}).waitFor();assert.equal(otp,0);
+   await page.getByRole('button',{name:'OK',exact:true}).click();
    await button.waitFor();allowed=true;fail=true;
    await field.press('Enter');await page.getByText('Unable to request your login link. Please try again.',{exact:true}).waitFor();assert.equal(otp,0);
+   await page.getByRole('button',{name:'OK',exact:true}).click();
    fail=false;await button.waitFor();
    if(method==='enter'){await field.press('Enter');await page.keyboard.press('Enter');await page.keyboard.press('Enter');}
    else await button.click();
    await page.getByRole('button',{name:'Link sent'}).waitFor();assert.equal(authorizations,3);assert.equal(otp,1);
+   await page.getByRole('button',{name:'OK',exact:true}).click();
    await page.getByText('Enter code from your email',{exact:true}).waitFor();
    assert.ok(await field.isDisabled());await context.close();
   }
