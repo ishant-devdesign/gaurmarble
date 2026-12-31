@@ -11,11 +11,11 @@ function ContentTransition({ children, direction, leaving }: { children: React.R
   const reduced = useReducedMotion();
   return <motion.div
     inert={leaving && !reduced} aria-hidden={leaving && !reduced || undefined}
-    initial={reduced ? false : {opacity:0, y:direction*7, scale:.995, filter:"blur(4px)"}}
+    initial={reduced ? false : {opacity:0, y:direction*12, scale:.992, filter:"blur(5px)"}}
     animate={leaving&&!reduced
-      ? {opacity:[1,.55,.08],y:[0,direction*-2,direction*-5],scale:[1,.999,.998],filter:["blur(0px)","blur(1px)","blur(3px)"]}
-      : reduced ? {opacity:1,y:0,scale:1,filter:"none"} : {opacity:[0,.72,1],y:[direction*7,direction*1.5,0],scale:[.995,.999,1],filter:["blur(4px)","blur(1px)","blur(0px)"],transitionEnd:{filter:"none"}}}
-    transition={reduced ? {duration:0} : {duration:leaving?.12:.24,times:[0,.6,1],ease:[.22,1,.36,1]}}
+      ? {opacity:[1,.55,.08],y:[0,direction*-3,direction*-8],scale:[1,.999,.998],filter:["blur(0px)","blur(1px)","blur(3px)"]}
+      : reduced ? {opacity:1,y:0,scale:1,filter:"none"} : {opacity:[0,.72,1],y:[direction*12,direction*2,0],scale:[.992,.998,1],filter:["blur(5px)","blur(1px)","blur(0px)"],transitionEnd:{filter:"none"}}}
+    transition={reduced ? {duration:0} : {duration:leaving?.14:.32,times:[0,.6,1],ease:[.22,1,.36,1]}}
     className="flex flex-col min-h-0 flex-1 h-full"
   >{children}</motion.div>;
 }
@@ -59,7 +59,7 @@ export default function ShellClient({
     };
     if(reduced||pending?.phase==="loading"){startLoading();return;}
     setPending({target:href,direction:delta,phase:"exit"});
-    exitTimer.current=setTimeout(startLoading,120);
+    exitTimer.current=setTimeout(startLoading,140);
   }
   useEffect(()=>{
     if(pending?.target===pathname){clearTimers();setPending(null);}
@@ -138,7 +138,7 @@ export default function ShellClient({
     <SessionGate><div className="flex flex-col lg:flex-row h-screen w-full overflow-hidden bg-background text-foreground p-3 gap-3">
       <Sidebar onNavigate={navigate} />
       <main className="flex-1 bg-card-background rounded-4xl flex flex-col p-3 h-[calc(100vh-200px)] lg:h-full">
-        <ContentTransition key={displayPath+(showingSkeleton?":skeleton":":content")} direction={direction} leaving={leaving}>{showingSkeleton?<AdminRouteSkeleton route={adminRoute(displayPath)}/>:children}</ContentTransition>
+        <ContentTransition key={displayPath} direction={direction} leaving={leaving}>{showingSkeleton?<AdminRouteSkeleton route={adminRoute(displayPath)}/>:children}</ContentTransition>
       </main>
     </div></SessionGate>
   );
