@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
 
 export const guideInput = "w-full min-w-0 rounded-2xl border border-input-border bg-input-background px-4 py-3 text-base text-black outline-none focus-visible:ring-2 focus-visible:ring-black/50";
@@ -8,17 +8,18 @@ export const guideButton = "inline-flex min-h-11 items-center justify-center gap
 export const guidePrimary = guideButton + " !bg-black !text-white hover:!bg-neutral-800";
 export const guideIconButton = "inline-flex min-w-11 min-h-11 shrink-0 items-center justify-center rounded-full bg-input-background hover:bg-input-border disabled:cursor-not-allowed disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black";
 
-export function LabelField({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
+export function LabelField({ label, note, noteId, children }: { label: string; note?: string; noteId?:string; children: ReactNode }) {
   return <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium text-neutral-800">
-    <span>{label}</span>{children}{note && <span className="text-xs font-normal leading-relaxed text-neutral-600">{note}</span>}
+    <span>{label}</span>{children}{note && <span id={noteId} className="text-xs font-normal leading-relaxed text-neutral-600">{note}</span>}
   </label>;
 }
 export function TextField({ label, value, onChange, multiline = false, maxLength, placeholder, note, readOnly = false, rows = 4 }: {
   label: string; value: string; onChange: (value: string) => void; multiline?: boolean; maxLength?: number;
   placeholder?: string; note?: string; readOnly?: boolean; rows?: number;
 }) {
-  const shared = { value, maxLength, placeholder, readOnly, onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(e.target.value) };
-  return <LabelField label={label} note={note}>{multiline ?
+  const noteId=useId();
+  const shared = { "aria-label":label, "aria-describedby":note?noteId:undefined, value, maxLength, placeholder, readOnly, onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(e.target.value) };
+  return <LabelField label={label} note={note} noteId={noteId}>{multiline ?
     <textarea {...shared} rows={rows} className={guideInput + " resize-y min-h-24"} /> :
     <input {...shared} className={guideInput + (readOnly ? " text-neutral-600" : "")} />}
   </LabelField>;
