@@ -25,6 +25,7 @@ const fixture=createServer(async(req,res)=>{
  if(url.pathname==="/auth/v1/token"||url.pathname==="/auth/v1/verify")return send(auth);
  if(url.pathname==="/rest/v1/rpc/gaur_record_admin_session")return send(active&&body.p_session_id===sid&&body.p_user_id===uid);
  if(url.pathname==="/rest/v1/rpc/gaur_cleanup_admin_sessions")return send(null);
+ if(url.pathname==="/rest/v1/tag_groups"||url.pathname==="/rest/v1/tags")return send([]);
  if(url.pathname==="/rest/v1/admin_device_unlock"){
   if(req.method==="GET")return send(row?[row]:[]);
   if(req.method==="POST"){row={...blank,...body};return send(row);}
@@ -87,6 +88,45 @@ test("device setup skip, PIN and virtual platform verification through real app 
   await page.getByRole("button",{name:"Use app PIN only"}).click();
   await page.waitForURL(origin+"/admin/inventory");
   assert.equal(row.enabled,true);assert.match(row.pin_hash,/^scrypt1:/);assert.ok(!row.pin_hash.includes(":2468:"));
+  // Real protected layout: navigating/reloading within a valid lease must
+  // not trigger the old pagehide lock. Simulated browser visibility changes
+  // exercise the actual client event listeners deterministically.
+  await page.goto(origin+"/admin/entry/new");
+  await page.locator("#name-input").waitFor({state:"visible"});
+  const version=row.lock_version;
+  await page.reload();
+  await page.locator("#name-input").waitFor({state:"visible"});
+  assert.equal(row.lock_version,version,"refresh does not revoke the lease");
+  assert.equal((await status()).body.locked,false);
+  await page.locator("#name-input").fill("Unsaved synthetic draft");
+  const visibility=async hidden=>page.evaluate(value=>{
+   Object.defineProperty(document,"hidden",{configurable:true,get:()=>value});
+   Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>value?"hidden":"visible"});
+   document.dispatchEvent(new Event("visibilitychange"));
+  },hidden);
+  await visibility(true);
+  await page.locator("#name-input").waitFor({state:"hidden"});
+  assert.equal(row.lock_version,version,"brief background does not explicitly lock");
+  assert.ok(!locked(),"still-valid server lease remains usable");
+  await visibility(false);
+  await page.locator("#name-input").waitFor({state:"visible"});
+  assert.equal(await page.locator("#name-input").inputValue(),"Unsaved synthetic draft");
+  // The fixture advances the authoritative server lease rather than waiting
+  // two wall-clock minutes; the real server's renewal guard rejects expiry.
+  await visibility(true);
+  await page.locator("#name-input").waitFor({state:"hidden"});
+  row.unlock_until=new Date(Date.now()-1000).toISOString();
+  assert.equal((await page.evaluate(async()=>fetch("/api/admin/sessions/current").then(r=>r.status))),423);
+  assert.equal((await command("renew")).status,423,"expired lease cannot silently renew");
+  await visibility(false);
+  await page.locator("#unlock-pin").waitFor({state:"visible"});
+  await page.locator("#unlock-pin").fill("2468");
+  await page.getByRole("button",{name:"Unlock",exact:true}).click();
+  await page.locator("#name-input").waitFor({state:"visible"});
+  assert.equal(await page.locator("#name-input").inputValue(),"Unsaved synthetic draft","unlock resumes mounted draft");
+  await page.goto(origin+"/admin/inventory");
+  assert.equal((await status()).body.locked,false,"navigation within grace remains unlocked");
+
   assert.equal((await command("lock")).status,200);
   assert.equal((await status()).body.locked,true);
   assert.equal((await page.evaluate(async()=>fetch("/api/admin/sessions/current").then(r=>r.status))),423);

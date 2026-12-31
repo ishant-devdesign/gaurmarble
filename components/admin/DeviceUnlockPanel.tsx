@@ -55,7 +55,7 @@ export function DeviceSetup({onboarding=false}:{onboarding?:boolean}){
   {!state?<div className="flex flex-wrap gap-2"><button className={secondary} onClick={()=>void reload()}>Retry verification</button><button className={secondary} onClick={()=>void signOutHere()}>Sign in again</button></div>:state.enabled?<div className="space-y-3">
    <p role="status" className="flex gap-2 items-center"><ShieldCheck size={18}/> Enabled: {[state.hasWebAuthn&&"Device verification",state.hasPin&&"App PIN"].filter(Boolean).join(" + ")}</p>
    <div className="flex flex-wrap gap-3"><button disabled={busy} className={button} onClick={()=>void perform("lock")}>Lock now</button><button disabled={busy} className={secondary} onClick={()=>void perform("disable")}>Turn off</button></div>
-   <p className="text-xs opacity-70">To change protection method, turn off the current lock after verifying, then set it up again.</p>
+   <p className="text-xs opacity-70">Refresh or a short tab switch can resume without another PIN. If you stay away for about two minutes, the device locks automatically. Lock now is immediate. To change protection method, turn it off after verifying, then set it up again.</p>
   </div>:<>
    <div className="space-y-3"><label className="block text-sm font-medium" htmlFor="device-pin">App PIN {available?"(fallback for device verification)":""}</label>
     <input id="device-pin" className={input} type="password" inputMode="numeric" autoComplete="new-password" maxLength={4} pattern="[0-9]{4}" placeholder="Four digits" value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,""))}/>
@@ -103,31 +103,52 @@ export function UnlockPage(){
 }
 export function DeviceUnlockGate({children}:{children:React.ReactNode}){
  const [state,setState]=useState<Status|null>(null),[blocked,setBlocked]=useState(true);
- const current=useRef<Status|null>(null),generation=useRef(0),pending=useRef<Promise<unknown>|null>(null),needLock=useRef(false);
+ const current=useRef<Status|null>(null),generation=useRef(0);
+ const unavailable=useRef(true);
  const refresh=useCallback(async()=>{
   const seq=++generation.current;
   try{
-   if(pending.current)await pending.current;
-   if(needLock.current){await command("lock",{},true);needLock.current=false;}
-   const next=await status();
+   let next=await status();
    if(seq!==generation.current)return;
-   current.current=next;setState(next);setBlocked(next.locked||(next.enabled&&document.hidden));
-   if(next.enabled&&document.hidden){needLock.current=true;pending.current=command("lock",{},true).then(()=>{needLock.current=false}).catch(()=>{}).finally(()=>{pending.current=null});}
-  }catch{if(seq===generation.current)setBlocked(true)}
+   // A visible resume or reload may extend an existing *valid* lease, never
+   // an expired one. The server validates the session, version and expiration.
+   if(next.enabled&&!next.locked&&!document.hidden){
+    try {
+     const renewed=await command("renew");
+     next={...next,leaseMs:renewed.leaseMs};
+    } catch {
+     // Lock, expiry or revocation may have won the race. Check again rather
+     // than exposing protected UI from a stale successful status response.
+     next=await status();
+     if(!next.locked)throw new Error("Could not renew device lease.");
+    }
+   }
+   if(seq!==generation.current)return;
+   current.current=next;setState(next);unavailable.current=false;
+   setBlocked(next.locked||(next.enabled&&document.hidden));
+  }catch{if(seq===generation.current){unavailable.current=true;setBlocked(true)}}
  },[]);
  useEffect(()=>{
   function hide(){
-   if(current.current?.enabled){generation.current++;needLock.current=true;setBlocked(true);pending.current=command("lock",{},true).then(()=>{needLock.current=false}).catch(()=>{}).finally(()=>{pending.current=null});}
+   // Keep the mounted draft private while backgrounded. Do NOT immediately
+   // revoke the server lease on pagehide: refresh, navigation, system dialogs
+   // and very brief tab switches would otherwise require another PIN.
+   // Simply stop renewing. The server's two-minute lease expires on its own.
+   generation.current++;
+   if(current.current?.enabled!==false)setBlocked(true);
   }
   function visibility(){if(document.hidden)hide();else void refresh()}
   async function renew(){
-   if(document.hidden||!current.current?.enabled||needLock.current)return;
-   try{if(!current.current.locked)await command("renew");}catch{void refresh()}
+   if(document.hidden)return;
+   if(unavailable.current||!current.current?.enabled||current.current.locked){void refresh();return;}
+   const seq=generation.current;
+   try{await command("renew");}
+   catch{if(seq===generation.current&&!document.hidden)void refresh()}
   }
   void refresh();
-  const timer=window.setInterval(()=>{if(document.hidden)return;if(current.current?.enabled&&!current.current.locked)void renew();else void refresh()},30000);
+  const timer=window.setInterval(()=>void renew(),30000);
   document.addEventListener("visibilitychange",visibility);window.addEventListener("pagehide",hide);window.addEventListener("pageshow",visibility);window.addEventListener("gmg:device-settings",refresh);
-  return()=>{clearInterval(timer);document.removeEventListener("visibilitychange",visibility);window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",visibility);window.removeEventListener("gmg:device-settings",refresh)};
+  return()=>{generation.current++;clearInterval(timer);document.removeEventListener("visibilitychange",visibility);window.removeEventListener("pagehide",hide);window.removeEventListener("pageshow",visibility);window.removeEventListener("gmg:device-settings",refresh)};
  },[refresh]);
  return <><div className="contents" inert={blocked} aria-hidden={blocked} style={blocked?{visibility:"hidden"}:undefined}>{children}</div>{blocked&&<main className="fixed inset-0 z-[1000] grid place-items-center overflow-y-auto p-4 bg-background text-foreground">{state?.locked?<DeviceUnlockPanel state={state} onUnlocked={()=>void refresh()}/>:<div role="status" className="text-center space-y-4"><LockKeyhole className="mx-auto"/><p>Verifying device…</p><button className={secondary} onClick={()=>void refresh()}>Retry</button><button className={secondary} onClick={()=>void signOutHere()}>Sign in again</button></div>}</main>}</>;
 }
