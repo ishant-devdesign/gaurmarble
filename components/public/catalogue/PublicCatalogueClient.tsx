@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import revealStyles from "@/components/ui/skeleton/Skeleton.module.css";
 import FiltersBar from "./FiltersBar";
 import PublicEntryPreview from "./PublicEntryPreview";
 import PublicEntrySkeleton from "./PublicEntrySkeleton";
@@ -48,7 +49,6 @@ type FiltersState = {
 };
 
 export default function PublicCatalogueClient() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const [entries, setEntries] = useState<CatalogueEntry[]>([]);
@@ -95,7 +95,10 @@ export default function PublicCatalogueClient() {
   const [totalCount, setTotalCount] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(true);
   const [hasFetchedOnce, setHasFetchedOnce] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError,setLoadError]=useState("");
+  const activeRequest=useRef<AbortController|null>(null);
+  const generation=useRef(0);
 
   const didInitFromUrl = useRef(false);
 
@@ -104,8 +107,9 @@ export default function PublicCatalogueClient() {
   ------------------------------- */
   useEffect(() => {
     fetch("/api/tags/list")
-      .then((r) => r.json())
-      .then((d) => setTagGroups(d.groups ?? []));
+      .then((r) => r.ok?r.json():null)
+      .then((d) => setTagGroups(d?.groups ?? []))
+      .catch(()=>setTagGroups([]));
   }, []);
 
   /* ------------------------------
@@ -176,8 +180,9 @@ export default function PublicCatalogueClient() {
 
     if (slugs.length) params.set("tags", slugs.join(","));
 
-    router.replace(`/catalogue?${params.toString()}`, { scroll: false });
-  }, [searchInput, appliedFilters, tagIdToSlug, router]);
+    const query=params.toString();
+    window.history.replaceState(window.history.state,"",query?`/catalogue?${query}`:"/catalogue");
+  }, [searchInput, appliedFilters, tagIdToSlug]);
 
   /* ------------------------------
      Reset key (filters + search)
@@ -190,60 +195,43 @@ export default function PublicCatalogueClient() {
   /* ------------------------------
      Fetch entries (OFFSET)
   ------------------------------- */
-  async function fetchEntries(reset = false) {
-    if (loading) return;
-    setLoading(true);
-
-    const { q, mode } = parseSearch();
-    const params = new URLSearchParams();
-
-    params.set("limit", String(PAGE_SIZE));
-    params.set("offset", String(reset ? 0 : offset));
-
-    if (q) {
-      params.set("q", q);
-      params.set("mode", mode);
+  async function fetchEntries(reset=false){
+    if(!reset&&activeRequest.current)return;
+    activeRequest.current?.abort();
+    const controller=new AbortController();activeRequest.current=controller;
+    const requestId=++generation.current;
+    setLoading(true);setLoadError("");
+    const {q,mode}=parseSearch();
+    const start=reset?0:offset;
+    const params=new URLSearchParams({limit:String(PAGE_SIZE),offset:String(start)});
+    if(q){params.set("q",q);params.set("mode",mode);}
+    const slugs=appliedFilters.tagIds.map(id=>tagIdToSlug.get(id)).filter(Boolean);
+    if(slugs.length)params.set("tags",slugs.join(","));
+    try{
+      const res=await fetch(`/api/catalogue/list?${params.toString()}`,{signal:controller.signal});
+      if(!res.ok)throw new Error("Unable to load catalogue.");
+      const json=await res.json();
+      if(requestId!==generation.current)return;
+      const next:CatalogueEntry[]=Array.isArray(json.entries)?json.entries:[];
+      setEntries(previous=>reset?next:[...previous,...next.filter(row=>!previous.some(old=>old.id===row.id))]);
+      setOffset(start+next.length);
+      setTotalCount(typeof json.total==="number"?json.total:null);
+      setHasMore(typeof json.total==="number"?start+next.length<json.total:next.length===PAGE_SIZE);
+      setHasFetchedOnce(true);
+    }catch(error){
+      if(requestId===generation.current&&!controller.signal.aborted){setLoadError("The catalogue is temporarily unavailable. Please retry.");setHasFetchedOnce(true);}
+    }finally{
+      if(requestId===generation.current){activeRequest.current=null;setLoading(false);}
     }
-
-    if (appliedFilters.tagIds.length) {
-      const slugs = appliedFilters.tagIds
-        .map((id) => tagIdToSlug.get(id))
-        .filter(Boolean);
-      params.set("tags", slugs.join(","));
-    }
-
-    const res = await fetch(`/api/catalogue/list?${params.toString()}`);
-
-    if (!res.ok) {
-      console.error("Catalogue fetch failed");
-      setLoading(false);
-      return;
-    }
-
-    const json = await res.json();
-    const newEntries = Array.isArray(json.entries) ? json.entries : [];
-
-    setEntries((prev) => (reset ? newEntries : [...prev, ...newEntries]));
-
-    setOffset((prev) => (reset ? PAGE_SIZE : prev + PAGE_SIZE));
-    setHasMore(newEntries.length === PAGE_SIZE);
-    setTotalCount(typeof json.total === "number" ? json.total : null);
-    setHasFetchedOnce(true);
-    setLoading(false);
   }
-
-  /* ------------------------------
-     Reset on filter/search change
-  ------------------------------- */
-  useEffect(() => {
-    setEntries([]);
-    setOffset(0);
-    setHasMore(true);
-    setHasFetchedOnce(false);
-    setTotalCount(null);
-    fetchEntries(true);
+  useEffect(()=>{
+    activeRequest.current?.abort();activeRequest.current=null;++generation.current;
+    setEntries([]);setOffset(0);setHasMore(true);setHasFetchedOnce(false);setTotalCount(null);
+    setLoadError("");setLoading(true);
+    const timeout=setTimeout(()=>void fetchEntries(true),160);
+    return()=>{clearTimeout(timeout);activeRequest.current?.abort();activeRequest.current=null;++generation.current;};
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queryKey]);
+  },[queryKey]);
 
   return (
     <div className="max-w-7xl mx-auto flex flex-col gap-3 w-full">
@@ -259,23 +247,25 @@ export default function PublicCatalogueClient() {
         setAppliedFilters={setAppliedFilters}
       />
 
-      {!loading && hasFetchedOnce && entries.length === 0 && (
+      {loadError&&<div role="alert" className="text-center rounded-3xl border border-badge-border bg-card-background p-6">{loadError} <button type="button" onClick={()=>void fetchEntries(!entries.length)} className="rounded-full border px-4 py-2">Retry</button></div>}
+      {!loading && !loadError && hasFetchedOnce && entries.length === 0 && (
         <div className="text-center py-24">
           <div className="text-2xl font-medium">No stones found</div>
           <div className="opacity-70">Try adjusting your search or filters</div>
         </div>
       )}
 
-      <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+      <div aria-busy={loading} className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+        {loading&&<span className="sr-only" role="status">Loading stones</span>}
         {/* Initial load skeletons */}
-        {!hasFetchedOnce &&
+        {!hasFetchedOnce && !loadError &&
           Array.from({ length: PAGE_SIZE }).map((_, i) => (
             <PublicEntrySkeleton key={`init-${i}`} />
           ))}
 
         {/* Real entries */}
-        {entries.map((entry) => (
-          <PublicEntryPreview key={entry.id} entry={entry} shortlisted={shortlist.some(item => item.id === entry.id)} onShortlist={() => toggleShortlist(entry)} />
+        {entries.map((entry,index) => (
+          <div key={entry.id} className={revealStyles.reveal} style={{animationDelay:`${Math.min(index,5)*20}ms`}}><PublicEntryPreview entry={entry} shortlisted={shortlist.some(item => item.id === entry.id)} onShortlist={() => toggleShortlist(entry)} /></div>
         ))}
 
         {/* Load-more skeletons */}
@@ -292,13 +282,14 @@ export default function PublicCatalogueClient() {
         </div>
       )}
 
-      {hasMore && hasFetchedOnce && !loading && (
+      {hasMore && hasFetchedOnce && !loadError && (
         <div className="flex justify-center">
           <button
             onClick={() => fetchEntries()}
-            className="rounded-full px-8 py-3 bg-card-background"
+            disabled={loading}
+            className="rounded-full px-8 py-3 bg-card-background disabled:opacity-50"
           >
-            Load more entries
+            {loading?"Loading stones…":"Load more entries"}
           </button>
         </div>
       )}

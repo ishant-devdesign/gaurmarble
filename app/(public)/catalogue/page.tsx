@@ -14,7 +14,8 @@ export default function CataloguePage() {
 
       <Suspense
         fallback={
-          <div className="max-w-7xl mx-auto grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 p-3">
+          <div role="status" aria-busy="true" className="max-w-7xl mx-auto grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 p-3">
+            <span className="sr-only">Loading catalogue</span>
             {Array.from({ length: 6 }).map((_, i) => (
               <PublicEntrySkeleton key={i} />
             ))}

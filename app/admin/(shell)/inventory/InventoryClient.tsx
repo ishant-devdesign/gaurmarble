@@ -7,6 +7,9 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { getTagGroupIcon } from "@/lib/constants/icons";
 import { Check, Edit, Filter, Hash, Plus, Search, Trash2 } from "lucide-react";
 import { EntryCardSkeleton } from "@/components/admin/catalogue/EntryCardSkeleton";
+import revealStyles from "@/components/ui/skeleton/Skeleton.module.css";
+import { uuidPattern } from "@/lib/admin/inventory";
+import { PageCache } from "@/lib/admin/page-cache";
 import Pagination from "@/components/ui/Pagination";
 
 type Tag = {
@@ -48,11 +51,23 @@ type InventoryFilters = {
 export default function InventoryClient() {
   const router = useRouter();
   const [entries, setEntries] = useState<InventoryEntry[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [hasFetchedForQuery, setHasFetchedForQuery] = useState(false);
   const pageSize = 10;
   const [loadError, setLoadError] = useState("");
   const [totalPages, setTotalPages] = useState<number | null>(null);
+  const [totalCount,setTotalCount]=useState<number|null>(null);
+  const [recentId,setRecentId]=useState<string|null>(null);
+  useEffect(()=>{
+    const saved=new URLSearchParams(window.location.search).get("recent");
+    if(!saved||!uuidPattern.test(saved))return;
+    setRecentId(saved);
+    const timeout=setTimeout(()=>{
+      setRecentId(null);const url=new URL(window.location.href);
+      if(url.searchParams.get("recent")===saved){url.searchParams.delete("recent");window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);}
+    },6000);
+    return()=>clearTimeout(timeout);
+  },[]);
 
   const isEmptyResult = hasFetchedForQuery && entries.length === 0 && !loading && !loadError;
   const [searchInput, setSearchInput] = useState("");
@@ -67,13 +82,12 @@ export default function InventoryClient() {
   });
   const [tagGroups, setTagGroups] = useState<TagGroup[]>([]);
 
-  const queryKey = JSON.stringify({
-    searchInput,
-    appliedFilters,
-  });
+  const queryKey = JSON.stringify({q:searchInput.trim(),status:appliedFilters.status,tags:[...appliedFilters.tagIds].sort()});
 
   const requestIdRef = useRef(0);
   const previousQuery = useRef(queryKey);
+  const cache=useRef(new PageCache<{entries:InventoryEntry[];totalCount:number}>(6,30000));
+  const prefetchTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const filterButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -86,13 +100,18 @@ export default function InventoryClient() {
     Number.isFinite(initialPage) && initialPage > 0 ? initialPage : 1,
   );
 
-  function updatePageInUrl(p: number) {
+  function updatePageInUrl(p: number,replace=false) {
     const params = new URLSearchParams(window.location.search);
     params.set("page", String(p));
-    window.history.pushState({}, "", `?${params.toString()}`);
+    if(replace)window.history.replaceState(window.history.state,"",`?${params.toString()}`);
+    else window.history.pushState(window.history.state,"",`?${params.toString()}`);
   }
 
   function goToPage(p: number) {
+    if(p===page)return;
+    const cached=cache.current.peek(`${queryKey}:${p}`);
+    if(cached){setEntries(cached.entries);setTotalCount(cached.totalCount);setLoading(false);}
+    else setLoading(true);
     setPage(p);
     updatePageInUrl(p);
   }
@@ -156,83 +175,69 @@ export default function InventoryClient() {
     };
   }, [isFilterOpen]);
 
-  const fetchPage = useCallback(
-    async (pageNumber: number) => {
-      const requestId = ++requestIdRef.current;
-
-      setLoading(true);
-      setLoadError("");
-
-      try {
-        const { q, mode } = parseSearch();
-        const params = new URLSearchParams();
-
-        params.set("limit", String(pageSize));
-        params.set("page", String(pageNumber));
-
-        if (q) {
-          params.set("q", q);
-          params.set("mode", mode);
-        }
-
-        if (appliedFilters.status) {
-          params.set("status", appliedFilters.status);
-        }
-
-        if (appliedFilters.tagIds.length > 0) {
-          params.set("tagIds", appliedFilters.tagIds.join(","));
-        }
-
-        const res = await fetch(
-          `/api/admin/catalogue/list?${params.toString()}`,
-        );
-
-        const json = await res.json();
-        if (!res.ok) throw new Error("Unable to load catalogue. Please retry.");
-
-        // 🚨 Ignore stale responses
-        if (requestId !== requestIdRef.current) return;
-
-        setEntries(json.entries ?? []);
-        setHasFetchedForQuery(true);
-
-        if (typeof json.totalCount === "number") {
-          const pages = Math.max(1, Math.ceil(json.totalCount / pageSize));
-          setTotalPages(pages);
-          if (pageNumber > pages) { setPage(pages); updatePageInUrl(pages); }
-        }
-      } catch {
-        if (requestId === requestIdRef.current) { setLoadError("Unable to load catalogue. Please retry."); setEntries([]); setTotalPages(null); }
-      } finally {
-        // Only stop loading if this is the latest request
-        if (requestId === requestIdRef.current) {
-          setLoading(false);
-        }
+  const fetchPage = useCallback(async (pageNumber:number,force=false)=>{
+    const requestId=++requestIdRef.current;
+    if(prefetchTimer.current){clearTimeout(prefetchTimer.current);prefetchTimer.current=null;}
+    if(force)cache.current.invalidate();
+    const key=`${queryKey}:${pageNumber}`;
+    // Keep adjacent authorized requests useful during rapid previous/next;
+    // cancel distant requests and all old-filter requests on invalidation.
+    cache.current.keepPending([key,`${queryKey}:${pageNumber-1}`,`${queryKey}:${pageNumber+1}`]);
+    const {q,mode}=parseSearch();
+    const loader=(p:number)=>(signal:AbortSignal)=> {
+      const params=new URLSearchParams({limit:String(pageSize),page:String(p)});
+      if(q){params.set("q",q);params.set("mode",mode);}
+      if(appliedFilters.status)params.set("status",appliedFilters.status);
+      if(appliedFilters.tagIds.length)params.set("tagIds",[...appliedFilters.tagIds].sort().join(","));
+      return fetch(`/api/admin/catalogue/list?${params.toString()}`,{signal,cache:"no-store"}).then(async res=>{
+        if(!res.ok)throw new Error("Unable to load catalogue. Please retry.");
+        const value=await res.json();
+        if(!Array.isArray(value.entries)||typeof value.totalCount!=="number")throw new Error("Invalid catalogue result");
+        return {entries:value.entries as InventoryEntry[],totalCount:value.totalCount as number};
+      });
+    };
+    setLoadError("");
+    if(!cache.current.peek(key))setLoading(true);
+    try{
+      const result=await cache.current.get(key,loader(pageNumber));
+      if(requestId!==requestIdRef.current)return;
+      const pages=Math.max(1,Math.ceil(result.totalCount/pageSize));
+      setTotalPages(pages);setTotalCount(result.totalCount);setHasFetchedForQuery(true);
+      if(pageNumber>pages){setPage(pages);updatePageInUrl(pages,true);return;}
+      setEntries(result.entries);
+      if(pageNumber<pages){
+        const nextKey=`${queryKey}:${pageNumber+1}`;
+        prefetchTimer.current=setTimeout(()=>{
+          if(requestId===requestIdRef.current && document.visibilityState==="visible"){
+            void cache.current.get(nextKey,loader(pageNumber+1)).catch(()=>{});
+          }
+        },120);
       }
-    },
-    [pageSize, appliedFilters, searchInput],
-  );
+    }catch(error){
+      if(requestId===requestIdRef.current && !(error instanceof DOMException&&error.name==="AbortError")){
+        setLoadError("Unable to load catalogue. Please retry.");setEntries([]);
+      }
+    }finally{if(requestId===requestIdRef.current)setLoading(false);}
+  },[queryKey,appliedFilters,searchInput]);
 
-  useEffect(() => {
-    // New search/filter resets pagination before the one debounced fetch;
-    // invalidate in-flight results immediately to prevent stale counts.
-    const queryChanged = previousQuery.current !== queryKey;
-    previousQuery.current = queryKey;
+  useEffect(()=>{
+    const queryChanged=previousQuery.current!==queryKey;
+    previousQuery.current=queryKey;
     ++requestIdRef.current;
-    if (queryChanged) {
-      setLoading(true);
-      setTotalPages(null);
-      setHasFetchedForQuery(false);
-      setEntries([]);
-      if (page !== 1) {
-        setPage(1);
-        updatePageInUrl(1);
-        return;
-      }
+    if(prefetchTimer.current){clearTimeout(prefetchTimer.current);prefetchTimer.current=null;}
+    if(queryChanged){
+      cache.current.invalidate();setLoading(true);setTotalPages(null);setTotalCount(null);
+      setHasFetchedForQuery(false);setEntries([]);
+      if(page!==1){setPage(1);updatePageInUrl(1,true);return;}
     }
-    const timeout = setTimeout(() => fetchPage(page), queryChanged ? 250 : 0);
-    return () => { clearTimeout(timeout); ++requestIdRef.current; };
-  }, [page, fetchPage, queryKey]);
+    const timeout=setTimeout(()=>void fetchPage(page),queryChanged?250:0);
+    return()=>{clearTimeout(timeout);++requestIdRef.current;};
+  },[page,fetchPage,queryKey]);
+  useEffect(()=>{
+    const restore=()=>{const n=Number(new URLSearchParams(window.location.search).get("page")??1);setPage(Number.isSafeInteger(n)&&n>0?n:1);};
+    window.addEventListener("popstate",restore);
+    return()=>{window.removeEventListener("popstate",restore);cache.current.invalidate();if(prefetchTimer.current)clearTimeout(prefetchTimer.current);};
+  },[]);
 
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<InventoryEntry | null>(null);
@@ -255,7 +260,7 @@ export default function InventoryClient() {
     });
 
     if (!res.ok) { setLoadError("Unable to delete stone. Please retry."); return; }
-    await fetchPage(page);
+    await fetchPage(page,true);
 
     setShowDeleteDialog(false);
   }
@@ -407,10 +412,11 @@ export default function InventoryClient() {
       )}
 
       {/* Compact inventory bento grid: full data remains visible, no hidden hover controls. */}
-      <div className="overflow-y-auto overflow-x-hidden min-h-0 flex-1">
+      <div aria-busy={loading} className="overflow-y-auto overflow-x-hidden min-h-0 flex-1">
         <div className="grid grid-cols-1 2xl:grid-cols-2 gap-2 md:gap-3 items-start">
-          {loading ? Array.from({length:pageSize},(_,idx)=><EntryCardSkeleton key={idx}/>) : entries.map(entry=>(
-            <article key={entry.id} className="rounded-3xl border border-badge-border bg-white p-3 md:p-4 flex flex-col gap-3 min-w-0 transition-colors motion-reduce:transition-none hover:border-gray-300">
+          {loading&&<span className="sr-only" role="status">Loading catalogue page {page}</span>}
+          {loading ? Array.from({length:pageSize},(_,idx)=><EntryCardSkeleton key={idx}/>) : entries.map((entry,index)=>(
+            <article key={entry.id} style={{animationDelay:`${Math.min(index,5)*20}ms`}} className={`${revealStyles.reveal} rounded-3xl border border-badge-border bg-white p-3 md:p-4 flex flex-col gap-3 min-w-0 transition-colors motion-reduce:transition-none hover:border-gray-300 ${recentId===entry.id?"ring-2 ring-black/15":""}`}>
               <div className="flex gap-3 flex-wrap sm:flex-nowrap items-start">
                 <div className="w-24 sm:w-32 md:w-36 aspect-square shrink-0 rounded-2xl overflow-hidden bg-input-background border border-badge-border">
                   {entry.image_url?<img src={entry.image_url} alt={entry.name} loading="lazy" className="w-full h-full object-cover"/>:<div className="w-full h-full flex items-center justify-center flex-col gap-1 text-xs opacity-60"><img src="/image-placeholder.svg" alt="" className="w-12"/>No image</div>}
@@ -419,6 +425,7 @@ export default function InventoryClient() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full border border-badge-border bg-badge-background px-2 py-1 text-xs font-medium break-all flex items-center gap-1"><Hash size={14}/>{entry.serial_number}</span>
                     <span className={`rounded-full px-3 py-1 text-xs font-medium ${entry.status==="published"?"bg-black text-white":"border border-badge-border bg-input-background"}`}>{entry.status==="published"?"Published":"Draft"}</span>
+                    {recentId===entry.id&&<span className="rounded-full px-3 py-1 text-xs font-medium border border-badge-border bg-input-background">Just saved</span>}
                   </div>
                   <h2 className="text-2xl font-medium break-words leading-tight">{entry.name}</h2>
                   {entry.description&&<p className="text-sm text-gray-600 break-words whitespace-pre-wrap">{entry.description}</p>}
@@ -440,7 +447,8 @@ export default function InventoryClient() {
       </div>
 
       {loadError && <div role="alert" className="p-3 flex gap-3 items-center">{loadError}<button onClick={() => fetchPage(page)} className="rounded-full border px-4 py-2">Retry</button></div>}
-      {!loading && typeof totalPages === "number" && totalPages > 1 && (
+      {totalCount!==null&&<p className="text-xs opacity-70 py-1" role="status">{loading?`Loading page ${page} of ${totalPages} · ${totalCount} entries`:`${totalCount} entries · Page ${Math.min(page,totalPages??1)} of ${totalPages??1}`}</p>}
+      {typeof totalPages === "number" && totalPages > 1 && (
         <Pagination
           page={page}
           totalPages={totalPages}
