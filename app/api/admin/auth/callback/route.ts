@@ -22,7 +22,7 @@ export async function GET(req: Request) {
         return NextResponse.redirect(new URL("/admin", req.url));
       }
       // cookies written by createServerClient; redirect to protected area
-      return NextResponse.redirect(new URL("/admin/inventory", req.url));
+      return NextResponse.redirect(new URL("/admin/device-setup", req.url));
     }
 
     if (token_hash) {
@@ -37,7 +37,7 @@ export async function GET(req: Request) {
         return NextResponse.redirect(new URL("/admin", req.url));
       }
 
-      return NextResponse.redirect(new URL("/admin/inventory", req.url));
+      return NextResponse.redirect(new URL("/admin/device-setup", req.url));
     }
 
     // No recognizable params — fallback to admin landing

@@ -3,10 +3,12 @@ import { headers } from "next/headers";
 import { createSupabaseServerClient } from "./server";
 import { createServiceClient } from "./service";
 import { sessionMetadata } from "@/lib/admin/session-metadata";
+import { safeAdminReturn } from "@/lib/admin/device-return";
+import { currentDeviceHash, getDeviceRow, isDeviceUnlocked } from "@/lib/admin/device-lock";
 import { uuidPattern } from "@/lib/admin/inventory";
-export class AdminAuthError extends Error { constructor(public status:401|403|503,message:string){super(message);} }
+export class AdminAuthError extends Error { constructor(public status:401|403|423|503,message:string){super(message);} }
 
-export async function getVerifiedAdminContext() {
+export async function getVerifiedAdminContext(options:{allowLocked?:boolean}={}) {
  try {
   const supabase=await createSupabaseServerClient();
   // getUser contacts Supabase Auth; getClaims verifies the JWT, including session_id.
@@ -30,6 +32,10 @@ export async function getVerifiedAdminContext() {
   });
   if(error)throw new AdminAuthError(503,"Session verification temporarily unavailable");
   if(active!==true)throw new AdminAuthError(403,"Session ended or access not authorized");
+  if (!options.allowLocked) {
+    const row=await getDeviceRow(service,sessionId);
+    if (!isDeviceUnlocked(row,await currentDeviceHash())) throw new AdminAuthError(423,"Device unlock required");
+  }
   return {user,sessionId,service,supabase};
  }catch(error){
   if(error instanceof AdminAuthError)throw error;
@@ -39,6 +45,7 @@ export async function getVerifiedAdminContext() {
 export async function requireAdmin() {
  try { return (await getVerifiedAdminContext()).user; }
  catch(error) {
+  if(error instanceof AdminAuthError&&error.status===423)redirect("/admin/unlock?returnTo="+encodeURIComponent(safeAdminReturn((await headers()).get("x-gmg-admin-return"))));
   if(error instanceof AdminAuthError&&error.status!==503)redirect("/admin");
   throw error;
  }

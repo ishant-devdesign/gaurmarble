@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { motion, useReducedMotion } from "framer-motion";
 import { useSearchParams } from "next/navigation";
 import revealStyles from "@/components/ui/skeleton/Skeleton.module.css";
 import FiltersBar from "./FiltersBar";
@@ -11,6 +9,7 @@ import PublicEntrySkeleton from "./PublicEntrySkeleton";
 import QuoteShortlist, { SHORTLIST_TRIGGER_ID, type ShortlistItem } from "./QuoteShortlist";
 import { trackAnalytics } from "@/lib/analytics/events";
 import { MAX_QUOTE_ITEMS } from "@/lib/inquiry/validation";
+import { launchShortlistFlight } from "./shortlist-flight";
 
 type Tag = {
   id: string;
@@ -49,7 +48,6 @@ function approvedShortlistImage(url:unknown):string|null{
   if(typeof url!=="string"||url.length>2048)return null;
   try{const parsed=new URL(url,window.location.origin);return (parsed.origin===window.location.origin||parsed.hostname==="afbsvfbbbllhvtskrpus.supabase.co"&&parsed.protocol==="https:"&&parsed.pathname.startsWith("/storage/v1/object/public/"))?parsed.href:null;}catch{return null;}
 }
-type Flight={key:number;url:string;from:DOMRect;to:DOMRect};
 
 type FiltersState = {
   tagIds: string[];
@@ -95,9 +93,8 @@ export default function PublicCatalogueClient({initialPage=null,preselect=null,p
     if (loadedShortlist) try { localStorage.setItem("gaur-stone-shortlist-v1", JSON.stringify(shortlist)); } catch { /* storage unavailable */ }
   }, [shortlist, loadedShortlist]);
   const [shortlistNotice, setShortlistNotice] = useState("");
-  const [flights,setFlights]=useState<Flight[]>([]);
-  const nextFlight=useRef(0);
-  const reduceMotion=useReducedMotion();
+  const activeFlights=useRef(new Set<()=>void>());
+  useEffect(()=>{const active=activeFlights.current;return()=>{active.forEach(cancel=>cancel());active.clear();};},[]);
   function toggleShortlist(entry: CatalogueEntry,event:React.MouseEvent<HTMLButtonElement>) {
     if (shortlist.some(item => item.id === entry.id)) {
       setShortlist(previous => previous.filter(item => item.id !== entry.id));
@@ -107,9 +104,11 @@ export default function PublicCatalogueClient({initialPage=null,preselect=null,p
       setShortlist(previous => previous.some(item=>item.id===entry.id)||previous.length>=MAX_QUOTE_ITEMS?previous:[...previous,{id:entry.id,name:entry.name,serial_number:entry.serial_number,image_url:url,details:entry.tags.map(tag=>tag.name).slice(0,12)}]);
       const image=event.currentTarget.closest("[data-public-stone]")?.querySelector("img");
       const button=document.getElementById(SHORTLIST_TRIGGER_ID);
-      if(!reduceMotion&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches&&url&&image&&button){
-        const from=image.getBoundingClientRect(),to=button.getBoundingClientRect();
-        if(from.width>0&&to.width>0)setFlights(old=>[...old.slice(-3),{key:++nextFlight.current,url,from,to}]);
+      if(image&&button){
+        const active=activeFlights.current;
+        if(active.size>=4)active.values().next().value?.();
+        const cancel=launchShortlistFlight(image,button,()=>active.delete(cancel!));
+        if(cancel)active.add(cancel);
       }
       trackAnalytics("shortlist_add", { item_type: "stone" });
       setShortlistNotice("Stone added to shortlist.");
@@ -275,7 +274,7 @@ export default function PublicCatalogueClient({initialPage=null,preselect=null,p
       <QuoteShortlist items={shortlist} setItems={setShortlist} openOnMount={initialDrawer} requestedItem={requestedItem} selectionWarning={selectionWarning}
         onDismissRequest={()=>{setRequestedItem(null);setSelectionWarning("");}}
         onAddRequested={()=>{if(!requestedItem||shortlist.length>=MAX_QUOTE_ITEMS)return;setShortlist(old=>old.length<MAX_QUOTE_ITEMS&&!old.some(item=>item.id===requestedItem.id)?[...old,requestedItem]:old);setRequestedItem(null);trackAnalytics("shortlist_add",{item_type:"stone"});}} />
-      {flights.length>0&&createPortal(flights.map(({key,url,from,to})=><motion.img key={key} src={url} alt="" aria-hidden="true" data-shortlist-flight className="fixed pointer-events-none rounded-3xl shadow-xl object-cover origin-center z-[60]" style={{top:from.top,left:from.left,width:from.width,height:from.height}} initial={{x:0,y:0,scale:1,opacity:.95}} animate={{x:[0,(to.left+to.width/2-from.left-from.width/2)*.55,to.left+to.width/2-from.left-from.width/2],y:[0,(to.top+to.height/2-from.top-from.height/2)*.55-55,to.top+to.height/2-from.top-from.height/2],scale:[1,.32,.08],rotate:[0,-5,0],opacity:[.95,.9,0]}} transition={{duration:.68,ease:[.22,1,.36,1],times:[0,.56,1]}} onAnimationComplete={()=>setFlights(old=>old.filter(flight=>flight.key!==key))}/>),document.body)}
+
       <p role="status" className="sr-only">{shortlistNotice}</p>
       <FiltersBar
         tagGroups={tagGroups}
@@ -295,7 +294,7 @@ export default function PublicCatalogueClient({initialPage=null,preselect=null,p
         </div>
       )}
 
-      <div aria-busy={loading} className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+      <div aria-busy={loading} className="grid items-stretch gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
         {loading&&<span className="sr-only" role="status">Loading stones</span>}
         {/* Initial load skeletons */}
         {!hasFetchedOnce && !loadError &&
@@ -305,7 +304,7 @@ export default function PublicCatalogueClient({initialPage=null,preselect=null,p
 
         {/* Real entries */}
         {entries.map((entry,index) => (
-          <div key={entry.id} className={`${revealStyles.reveal} h-full min-w-0`} style={{animationDelay:`${Math.min(index,5)*20}ms`}}><PublicEntryPreview entry={entry} shortlisted={shortlist.some(item => item.id === entry.id)} onShortlist={event => toggleShortlist(entry,event)} /></div>
+          <div key={entry.id} className={`${revealStyles.reveal} flex min-w-0 self-stretch`} style={{animationDelay:`${Math.min(index,5)*20}ms`}}><PublicEntryPreview entry={entry} shortlisted={shortlist.some(item => item.id === entry.id)} onShortlist={event => toggleShortlist(entry,event)} /></div>
         ))}
 
         {/* Load-more skeletons */}

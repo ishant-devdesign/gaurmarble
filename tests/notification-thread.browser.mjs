@@ -24,6 +24,7 @@ const fixture=createServer(async(req,res)=>{
  if(url.pathname==="/auth/v1/user") return send(user);
  if(url.pathname==="/auth/v1/verify"||url.pathname==="/auth/v1/token") return send(authSession);
  if(url.pathname==="/auth/v1/logout") return send({},204);
+ if(url.pathname==="/rest/v1/admin_device_unlock")return send([]);
  if(url.pathname==="/rest/v1/rpc/gaur_record_admin_session"){
    let raw="";for await(const chunk of req)raw+=chunk;
    const body=JSON.parse(raw);records.push({path:url.pathname,body});
@@ -103,6 +104,15 @@ test("authenticated browser inbox: accepted Gmail reference, legacy/Zoho fallbac
   assert.equal(whatsappUrl.origin,"https://wa.me");
   assert.equal(whatsappUrl.pathname,"/");
   assert.match(whatsappUrl.searchParams.get("text"),/Fixture Customer/);
+  await page.getByRole("button",{name:"Reply to customer"}).click();
+  const replyDraft=page.getByRole("textbox",{name:"Customer reply draft"});
+  assert.match(await replyDraft.inputValue(),/Hello Fixture/);
+  await replyDraft.fill("Hello from the test fixture");
+  assert.equal(new URL(await whatsapp.getAttribute("href")).searchParams.get("text"),"Hello from the test fixture");
+  // Notification clicks fetch the exact protected inquiry independently of paging.
+  await page.goto("http://127.0.0.1:54322/admin/messages?inquiry="+id);
+  await page.getByRole("heading",{name:"Fixture Customer",exact:true}).waitFor();
+  assert.ok(records.some(record=>record.path==="/rest/v1/contact_messages"&&record.params?.request_id==="eq."+id));
   // No external link is activated.
   message.notification_mailbox_provider="zoho_in";settings.system_email=email;
   await show();

@@ -6,7 +6,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { renderTemplate } from "@/lib/email/templates";
 import { inquirySubject, sendInquiryNotifications, type NotificationReference } from "@/lib/email/notification-thread";
 import { escapeHtml, quoteText, validateInquiry, ValidationError, type QuoteItem } from "@/lib/inquiry/validation";
-import { getWhatsAppAlertConfig, notifyStoredInquiryByWhatsApp } from "@/lib/whatsapp/inquiry-alert";
+import { notifyInquiryPush } from "@/lib/push/server";
 
 export async function POST(req: Request) {
   const raw = await req.text();
@@ -57,15 +57,8 @@ export async function POST(req: Request) {
       throw insertError;
     }
 
-    // Optional, independent staff notification. Start only after a successful
-    // insert; a replay never re-sends. The ledger reserves a durable daily slot.
-    const whatsappAlert=notifyStoredInquiryByWhatsApp({
-      requestId,inquiry:{name,email,phone,message,quote_items:quoteItems},configuration:getWhatsAppAlertConfig(),
-      ledger:{
-        claim:async(id,skip)=>{const {data,error}=await supabase.rpc("gaur_claim_whatsapp_alert",{p_request_id:id,p_skip:skip}).abortSignal(AbortSignal.timeout(4000));if(error)throw error;return data;},
-        finish:async(id,status)=>{const {data,error}=await supabase.rpc("gaur_finish_whatsapp_alert",{p_request_id:id,p_status:status}).abortSignal(AbortSignal.timeout(4000));if(error)throw error;return data;},
-      },warn:()=>console.warn("Inquiry stored; WhatsApp alert incomplete"),
-    });
+    // Free opt-in phone alert, independent of inquiry storage and SMTP.
+    const pushAlert=notifyInquiryPush(supabase,requestId);
 
     // Inbox storage is the source of truth. An email-provider failure must not make customers resubmit.
     let notificationStatus = "failed";
@@ -114,7 +107,7 @@ export async function POST(req: Request) {
       const { error: statusError } = await supabase.from("contact_messages").update({ notification_status: notificationStatus, ...(notificationReference ?? {}) }).eq("request_id", requestId);
       if (statusError) console.warn("Inquiry stored; notification state update failed");
     } catch { console.warn("Inquiry stored; notification state update unavailable"); }
-    await whatsappAlert; // independent of SMTP; always resolves, no automatic retry
+    await pushAlert; // independent of SMTP; no WhatsApp API charges
     return NextResponse.json({ success: true });
   } catch {
     console.warn("Inquiry request failed before safe storage");
