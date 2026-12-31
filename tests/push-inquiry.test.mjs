@@ -46,3 +46,18 @@ test("push migration: service only, active opt-ins, replay and revocation", {ski
  assert.equal((await claim(7)).length,0);
  }finally{await db.close();}
 });
+test("service worker shows generic alert and opens exact authorized route on tap",async()=>{
+ const vm=await import("node:vm");
+ const handlers={};const shown=[];const opened=[];
+ const self={addEventListener:(name,handler)=>handlers[name]=handler,registration:{showNotification:async(...args)=>shown.push(args)},clients:{matchAll:async()=>[],openWindow:async path=>opened.push(path)},location:{origin:"https://gaurmarble.com"}};
+ vm.runInNewContext(await readFile(new URL("../public/admin/sw.js",import.meta.url),"utf8"),{self,URL,encodeURIComponent});
+ const id="550e8400-e29b-41d4-a716-446655440000";
+ let pending;
+ handlers.push({data:{json:()=>({requestId:id,name:"Private Customer"})},waitUntil:p=>pending=p});
+ await pending;assert.equal(shown.length,1);assert.equal(shown[0][1].body,"New website inquiry. Tap to open.");
+ assert.ok(!JSON.stringify(shown).includes("Private Customer"));
+ handlers.notificationclick({notification:{data:{requestId:id},close(){}},waitUntil:p=>pending=p});
+ await pending;assert.deepEqual(opened,["/admin/messages?inquiry="+id]);
+ handlers.notificationclick({notification:{data:{requestId:"https://evil.example"},close(){}},waitUntil:p=>pending=p});
+ await pending;assert.equal(opened.at(-1),"/admin/messages");
+});
