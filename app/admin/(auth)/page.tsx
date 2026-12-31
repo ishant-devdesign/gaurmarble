@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Mail } from "lucide-react";
 import { createSupabaseClient } from "@/lib/supabase/client";
 import CustomButton from "@/components/ui/CustomButton";
@@ -19,6 +19,7 @@ type AuthStatus =
 export default function AdminAuthPage() {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<AuthStatus>("checking");
+  const sendingRef = useRef(false);
 
   // install / pwa states
   const [showInstallPopup, setShowInstallPopup] = useState(false);
@@ -117,53 +118,50 @@ export default function AdminAuthPage() {
   }, [supabase]);
 
   async function handleSendLink() {
-    if (!email) return;
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail || sendingRef.current || status === "loading" || status === "sent" || status === "checking") return;
 
+    sendingRef.current = true;
+    setEmail(normalizedEmail);
     setStatus("loading");
-
-    const checkRes = await fetch("/api/admin/auth/check", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    const checkData = await checkRes.json();
-
-    if (!checkData.authorized) {
-      showAlert(
-        "This email is not authorized to access the admin panel.",
-        "error",
-      );
-      setStatus("idle");
-      return;
-    }
-
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: {
-        emailRedirectTo: `${window.location.origin}/api/admin/auth/callback`,
-      },
-    });
-
-    if (error) {
-      const msg = error.message?.toLowerCase() ?? "";
-      if (msg.includes("only request this after")) {
-        const match = error.message.match(/after (\d+) seconds/i);
-        const seconds = match ? Number(match[1]) : 30;
-        showAlert(
-          `Please wait ${seconds}s before requesting another login link.`,
-          "error",
-        );
+    try {
+      const checkRes = await fetch("/api/admin/auth/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: normalizedEmail }),
+      });
+      if (!checkRes.ok) throw new Error("Login verification unavailable. Please try again.");
+      const checkData = await checkRes.json();
+      if (!checkData.authorized) {
+        showAlert("This email is not authorized to access the admin panel.", "error");
         setStatus("idle");
         return;
       }
-      showAlert(error.message || "Failed to send login link.", "error");
+      const { error } = await supabase.auth.signInWithOtp({
+        email: normalizedEmail,
+        options: { emailRedirectTo: `${window.location.origin}/api/admin/auth/callback` },
+      });
+      if (error) {
+        const msg = error.message?.toLowerCase() ?? "";
+        if (msg.includes("only request this after")) {
+          const match = error.message.match(/after (\d+) seconds/i);
+          const seconds = match ? Number(match[1]) : 30;
+          showAlert(`Please wait ${seconds}s before requesting another login link.`, "error");
+        } else {
+          showAlert(error.message || "Failed to send login link.", "error");
+        }
+        setStatus("idle");
+        return;
+      }
+      showAlert("Login link sent! Please check your email.", "success");
+      setStatus("sent");
+      setTimeout(() => setShowTokenDialog(true), 350);
+    } catch {
+      showAlert("Unable to request your login link. Please try again.", "error");
       setStatus("idle");
-      return;
+    } finally {
+      sendingRef.current = false;
     }
-
-    showAlert("Login link sent! Please check your email.", "success");
-    setStatus("sent");
-    setTimeout(() => setShowTokenDialog(true), 350);
   }
 
   async function verifyToken() {
@@ -231,18 +229,23 @@ export default function AdminAuthPage() {
             </h1>
           </div>
 
-          <div className="flex flex-col gap-4">
+          <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void handleSendLink(); }}>
             <div className="flex flex-col">
-              <label className="block text-sm mb-2">Email ID</label>
+              <label htmlFor="admin-email" className="block text-sm mb-2">Email ID</label>
 
               <div className="flex gap-2 w-full rounded-full items-center border py-3 px-4 text-xl md:text-2xl outline-none border-input-border bg-input-background">
                 <Mail className="text-gray-400 h-6 w-6 md:h-8 md:w-8" />
                 <input
+                  id="admin-email"
                   type="email"
+                  name="email"
+                  autoComplete="email"
+                  enterKeyHint="send"
+                  required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@email.com"
-                  disabled={status === "sent"}
+                  disabled={status === "loading" || status === "sent"}
                   className="bg-transparent outline-none flex-1 w-full"
                 />
 
@@ -258,7 +261,7 @@ export default function AdminAuthPage() {
 
             <div className="flex items-center justify-between gap-2">
               <CustomButton
-                onClick={handleSendLink}
+                type="submit"
                 disabled={status === "loading" || status === "sent"}
                 className="self-end"
               >
@@ -269,7 +272,7 @@ export default function AdminAuthPage() {
                     : "Login with Link"}
               </CustomButton>
             </div>
-          </div>
+          </form>
         </div>
       </div>
 
