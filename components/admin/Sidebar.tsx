@@ -90,30 +90,30 @@ export default function Sidebar({ onNavigate }: { onNavigate?: (href: string) =>
       {/* =======================
           MOBILE TOP BAR
          ======================= */}
-      <div className="lg:hidden h-15.5 z-500">
+      <div data-admin-topbar className="lg:hidden relative shrink-0 h-[72px] z-500">
         <aside
-          className={`lg:hidden relative w-full rounded-4xl p-3 top-0 z-50 bg-card-background transition-all ${
+          className={`lg:hidden absolute inset-x-0 w-full rounded-4xl p-3 top-0 z-50 bg-card-background transition-all ${
             mobileOpen
               ? "border border-badge-border"
               : "border border-card-background"
           }`}
         >
           {/* Top row */}
-          <div className="flex items-center justify-between">
+          <div className="flex min-h-[46px] items-center justify-between gap-1">
             <button
               type="button" aria-label={mobileOpen?"Close admin navigation":"Open admin navigation"} aria-expanded={mobileOpen} onClick={() => setMobileOpen((v) => !v)}
-              className="p-3 rounded-full hover:bg-gray-100"
+              className="shrink-0 p-3 rounded-full hover:bg-gray-100"
             >
               {mobileOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
 
-            <span className="text-lg font-semibold leading-none text-center">
+            <span className="min-w-0 text-base sm:text-lg font-semibold leading-tight text-center">
               Gaur Marble & Granite
             </span>
 
             <button
               type="button" aria-label="Sign out" onClick={handleLogout}
-              className="p-3 rounded-full text-rose-600 hover:bg-rose-50"
+              className="shrink-0 p-3 rounded-full text-rose-600 hover:bg-rose-50"
             >
               <LogOut size={20} />
             </button>

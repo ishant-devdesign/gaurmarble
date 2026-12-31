@@ -20,12 +20,13 @@ const until=()=>new Date(Date.now()+120_000).toISOString();
 const raw=async req=>{let data="";for await(const x of req)data+=x;return data?JSON.parse(data):{}};
 const fixture=createServer(async(req,res)=>{
  const url=new URL(req.url,dbOrigin),body=await raw(req);
- const send=(data,status=200)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(data));};
+ const send=(data,status=200,headers={})=>{res.writeHead(status,{"Content-Type":"application/json",...headers});res.end(JSON.stringify(data));};
  if(url.pathname==="/auth/v1/user")return send(user);
  if(url.pathname==="/auth/v1/token"||url.pathname==="/auth/v1/verify")return send(auth);
  if(url.pathname==="/rest/v1/rpc/gaur_record_admin_session")return send(active&&body.p_session_id===sid&&body.p_user_id===uid);
  if(url.pathname==="/rest/v1/rpc/gaur_cleanup_admin_sessions")return send(null);
  if(url.pathname==="/rest/v1/tag_groups"||url.pathname==="/rest/v1/tags")return send([]);
+ if(url.pathname==="/rest/v1/catalogue_entries"||url.pathname==="/rest/v1/contact_messages")return send([],200,{"Content-Range":"*/0"});
  if(url.pathname==="/rest/v1/admin_device_unlock"){
   if(req.method==="GET")return send(row?[row]:[]);
   if(req.method==="POST"){row={...blank,...body};return send(row);}
@@ -124,8 +125,42 @@ test("device setup skip, PIN and virtual platform verification through real app 
   await page.getByRole("button",{name:"Unlock",exact:true}).click();
   await page.locator("#name-input").waitFor({state:"visible"});
   assert.equal(await page.locator("#name-input").inputValue(),"Unsaved synthetic draft","unlock resumes mounted draft");
+  // Real mobile sidebar journey. Remove only the earlier synthetic destination
+  // interception, so all three routes render the actual protected shell.
+  await context.unroute(`${origin}/admin/inventory`);
   await page.goto(origin+"/admin/inventory");
-  assert.equal((await status()).body.locked,false,"navigation within grace remains unlocked");
+  await page.locator("[data-inventory-toolbar]").waitFor({state:"visible"});
+  const sidebarVersion=row.lock_version;
+  const noPrompt=async label=>{
+   assert.equal((await status()).body.locked,false,label+" retains valid lease");
+   assert.equal(row.lock_version,sidebarVersion,label+" never explicitly locks");
+   assert.equal(await page.getByRole("heading",{name:"Admin locked"}).count(),0,label+" does not show PIN");
+  };
+  await noPrompt("Catalogue");
+  await page.getByRole("button",{name:"Open admin navigation"}).click();
+  await page.getByRole("button",{name:"Tags",exact:true}).click();
+  await page.waitForURL(origin+"/admin/tags");
+  await page.getByText("New Group",{exact:true}).waitFor({state:"visible"});
+  await noPrompt("Tags");
+  // Reverify on return from brief background, then navigate to another route.
+  await visibility(true);
+  await page.getByText("New Group",{exact:true}).waitFor({state:"hidden"});
+  await visibility(false);
+  await page.getByText("New Group",{exact:true}).waitFor({state:"visible"});
+  await noPrompt("Tags after tab switch");
+  await page.getByRole("button",{name:"Open admin navigation"}).click();
+  await page.getByRole("button",{name:"Messages",exact:true}).click();
+  await page.waitForURL(origin+"/admin/messages");
+  await page.getByRole("heading",{name:"Inquiries",exact:true}).waitFor({state:"visible"});
+  await noPrompt("Messages");
+  await page.getByRole("button",{name:"Open admin navigation"}).click();
+  await page.getByRole("button",{name:"Catalogue",exact:true}).click();
+  await page.waitForURL(origin+"/admin/inventory");
+  await page.locator("[data-inventory-toolbar]").waitFor({state:"visible"});
+  await noPrompt("Catalogue again");
+  // Restore the minimal unrelated destination for remainder of lock ceremony test.
+  await context.route(`${origin}/admin/inventory`,route=>route.fulfill({status:200,body:"Inventory destination"}));
+
 
   assert.equal((await command("lock")).status,200);
   assert.equal((await status()).body.locked,true);

@@ -267,80 +267,38 @@ export default function InventoryClient() {
   }
 
   return (
-    <div className="flex flex-col p-1 md:p-3 flex-1 h-[-webkit-fill-available]">
+    <div className="flex flex-col p-1 md:p-3 flex-1 min-h-0 min-w-0 h-full w-full overflow-hidden">
       {/* Title */}
-      <div className="text-5xl md:text-7xl font-light py-1">
+      <div className="shrink-0 text-3xl sm:text-5xl md:text-7xl font-light py-1">
         Catalogue Management
       </div>
       {/* Toolbar */}
-      <div className="flex relative items-center justify-between py-1 md:py-3 bg-card-background z-40">
-        <div className="flex w-full flex-col md:flex-row items-stretch md:items-center gap-1 md:gap-3">
-          <div className="flex gap-1 w-full md:w-fit">
-            {/* FILTER */}
-            <button
-              ref={filterButtonRef}
-              onClick={() => setIsFilterOpen((v) => !v)}
-              className="h-14 w-fit rounded-full bg-card-background border border-input-border hover:bg-input-background
-   flex items-center justify-center md:justify-start whitespace-nowrap"
-            >
-              <div className="flex items-center gap-2 pr-1 pl-4">
-                {/* Label on md+, icon on mobile */}
-                <span className="flex text-2xl">Filter</span>
-
-                <span
-                  className="min-w-12 h-12 rounded-full bg-foreground text-background text-lg
-                         flex items-center justify-center font-medium"
-                >
-                  {activeFilterCount}
-                </span>
-              </div>
-            </button>
-
-            {/* ADD ENTRY */}
-            <button
-              onClick={() => router.push("/admin/entry/new")}
-              className="flex w-full md:hidden h-14 rounded-full bg-foreground text-card-background hover:bg-foreground/80 items-center justify-center gap-3 px-4 text-2xl font-thin whitespace-nowrap"
-            >
-              <Plus className="h-6 w-6" />
-              <span>New entry</span>
-            </button>
-          </div>
-
-          {/* SEARCH */}
-          <div className="relative flex-1">
-            <input
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search (#serial or text)"
-              className="w-full h-14 rounded-full border py-3 pl-6 pr-14 text-2xl
-                 outline-none border-input-border bg-input-background"
-            />
-
-            <Search
-              size={22}
-              className={`pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 ${
-                searchInput ? "text-foreground" : "text-gray-400"
-              }`}
-            />
-          </div>
-
-          {/* ADD ENTRY */}
-          <button
-            onClick={() => router.push("/admin/entry/new")}
-            className="hidden md:flex h-14 rounded-full bg-foreground text-card-background hover:bg-foreground/80 items-center justify-center gap-3 px-4 text-2xl font-thin whitespace-nowrap"
-          >
-            <Plus className="h-6 w-6" />
-            <span>New entry</span>
-          </button>
+      <div data-inventory-toolbar className="shrink-0 flex relative items-center gap-2 py-1 md:py-3 bg-card-background z-40">
+        <button ref={filterButtonRef} type="button" aria-label="Filter" aria-expanded={isFilterOpen}
+          onClick={()=>setIsFilterOpen(v=>!v)}
+          className="relative shrink-0 h-11 w-11 md:w-fit md:h-14 rounded-full bg-card-background border border-input-border hover:bg-input-background flex items-center justify-center focus-visible:ring-2 focus-visible:ring-accent">
+          <Filter size={20} className="md:hidden" aria-hidden />
+          {activeFilterCount>0&&<span aria-hidden className="absolute md:hidden -right-1 -top-1 min-w-5 h-5 px-1 rounded-full bg-foreground text-background text-xs flex items-center justify-center">{activeFilterCount}</span>}
+          <div className="hidden md:flex items-center gap-2 pr-1 pl-4 whitespace-nowrap"><span className="text-2xl">Filter</span><span className="min-w-12 h-12 rounded-full bg-foreground text-background text-lg flex items-center justify-center font-medium">{activeFilterCount}</span></div>
+        </button>
+        <div className="relative flex-1 min-w-0">
+          <input aria-label="Search stones by serial number or text" value={searchInput}
+            onChange={e=>setSearchInput(e.target.value)} placeholder="Search stones"
+            className="w-full h-11 md:h-14 rounded-full border pl-3 md:pl-6 pr-9 md:pr-14 text-base md:text-2xl outline-none border-input-border bg-input-background focus-visible:ring-2 focus-visible:ring-accent"/>
+          <Search size={20} aria-hidden className={`pointer-events-none absolute right-3 md:right-5 top-1/2 -translate-y-1/2 ${searchInput?"text-foreground":"text-gray-400"}`}/>
         </div>
+        <button type="button" aria-label="New entry" onClick={()=>router.push("/admin/entry/new")}
+          className="shrink-0 flex h-11 md:h-14 rounded-full bg-foreground text-card-background hover:bg-foreground/80 items-center justify-center gap-1 md:gap-3 px-3 md:px-4 text-sm font-medium md:text-2xl md:font-thin whitespace-nowrap focus-visible:ring-2 focus-visible:ring-accent">
+          <Plus className="h-5 w-5 md:h-6 md:w-6" aria-hidden/><span className="md:hidden">New</span><span className="hidden md:inline">New entry</span>
+        </button>
 
         {/* Filter dropdown */}
         {isFilterOpen && (
           <div
             ref={dropdownRef}
-            className="absolute left-0 top-31 md:top-20 z-50 max-w-96 rounded-3xl border bg-card-background border-input-border p-6 shadow-lg"
+            className="absolute left-0 top-full mt-2 z-50 w-full max-w-96 rounded-3xl border bg-card-background border-input-border p-3 md:p-6 shadow-lg"
           >
-            <div className="overflow-y-auto space-y-3 max-h-96">
+            <div className="overflow-y-auto space-y-3 max-h-[min(24rem,40dvh)] md:max-h-96">
               {/* Tag groups */}
               {tagGroups.map((group) => (
                 <div key={group.id}>
