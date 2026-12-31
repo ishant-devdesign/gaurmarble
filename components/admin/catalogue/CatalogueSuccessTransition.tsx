@@ -28,7 +28,7 @@ export default function CatalogueSuccessTransition({ children, onComplete }: { c
   return (
     <motion.div data-catalogue-success className="relative w-full max-w-sm origin-center"
       style={{ transformPerspective: 900, transformStyle: "preserve-3d" }}
-      initial={false}
+      initial={reduced ? false : { opacity: 1, scale: 1, y: 0, rotateX: 0 }}
       animate={reduced ? { opacity: 1, scale: 1, y: 0, rotateX: 0 } : {
         opacity: [1, 1, 1, 0],
         scale: [1, 1.025, .96, .84],
