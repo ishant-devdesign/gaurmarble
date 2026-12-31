@@ -1,4 +1,3 @@
-import { Mailbox, Phone } from "lucide-react";
 import ContactForm from "./ContactForm";
 
 export default function HomeInquire() {
@@ -7,7 +6,7 @@ export default function HomeInquire() {
       className="flex flex-col lg:flex-row items-center justify-between bg-card-background rounded-4xl p-2 gap-2 w-full text-white"
       style={{
         backgroundImage:
-          "url('https://img.freepik.com/premium-photo/black-marble-texture-abstract-background-pattern-design_158502-344.jpg?semt=ais_hybrid&w=740&q=80')",
+          "url('/legacy-dark-marble.webp')",
         backgroundSize: "cover",
         backgroundPosition: "center",
       }}

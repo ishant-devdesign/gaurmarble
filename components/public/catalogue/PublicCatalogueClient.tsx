@@ -55,10 +55,10 @@ type FiltersState = {
   tagIds: string[];
 };
 
-export default function PublicCatalogueClient() {
+export default function PublicCatalogueClient({initialPage=null}:{initialPage?:{entries:CatalogueEntry[];total:number}|null}) {
   const searchParams = useSearchParams();
 
-  const [entries, setEntries] = useState<CatalogueEntry[]>([]);
+  const [entries, setEntries] = useState<CatalogueEntry[]>(initialPage?.entries??[]);
   const [shortlist, setShortlist] = useState<ShortlistItem[]>([]);
   const [loadedShortlist, setLoadedShortlist] = useState(false);
   useEffect(() => {
@@ -108,11 +108,12 @@ export default function PublicCatalogueClient() {
     tagIds: [],
   });
 
-  const [offset, setOffset] = useState(0);
-  const [totalCount, setTotalCount] = useState<number | null>(null);
-  const [hasMore, setHasMore] = useState(true);
-  const [hasFetchedOnce, setHasFetchedOnce] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [offset, setOffset] = useState(initialPage?.entries.length??0);
+  const [totalCount, setTotalCount] = useState<number | null>(initialPage?.total??null);
+  const [hasMore, setHasMore] = useState(initialPage?initialPage.entries.length<initialPage.total:true);
+  const [hasFetchedOnce, setHasFetchedOnce] = useState(!!initialPage);
+  const [loading, setLoading] = useState(!initialPage);
+  const initialQuery = useRef(initialPage ? JSON.stringify({searchInput:"",tagIds:[]}) : null);
   const [loadError,setLoadError]=useState("");
   const activeRequest=useRef<AbortController|null>(null);
   const generation=useRef(0);
@@ -242,6 +243,8 @@ export default function PublicCatalogueClient() {
     }
   }
   useEffect(()=>{
+    if(initialQuery.current===queryKey)return;
+    initialQuery.current=null;
     activeRequest.current?.abort();activeRequest.current=null;++generation.current;
     setEntries([]);setOffset(0);setHasMore(true);setHasFetchedOnce(false);setTotalCount(null);
     setLoadError("");setLoading(true);

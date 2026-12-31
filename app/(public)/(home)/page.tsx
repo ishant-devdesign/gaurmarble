@@ -4,6 +4,8 @@ import HomeInquire from "@/components/public/home/HomeInquire";
 import HomeLegacy from "@/components/public/home/HomeLegacy";
 import HomeMethodology from "@/components/public/home/HomeMethodology";
 
+export const dynamic = "force-dynamic";
+
 export default function Home() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-between scroll-mt-22 lg:scroll-mt-26">

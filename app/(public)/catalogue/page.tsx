@@ -1,13 +1,23 @@
 import { Suspense } from "react";
+import { getPublishedStonePage } from "@/lib/db/public-stones";
+import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 
 import CatalogueHero from "@/components/public/catalogue/CatalogueHero";
 import PublicCatalogueClient from "@/components/public/catalogue/PublicCatalogueClient";
 import PublicEntrySkeleton from "@/components/public/catalogue/PublicEntrySkeleton";
 import LegacyCTA from "@/components/public/legacy/LegacyCTA";
 
-export default function CataloguePage() {
+type Props = {searchParams: Promise<Record<string,string|string[]|undefined>>};
+export async function generateMetadata({searchParams}:Props):Promise<Metadata>{
+  const query=await searchParams;
+  return {...pageMetadata("/catalogue"),...(query.q||query.tags?{robots:{index:false,follow:true}}:{})};
+}
+export default async function CataloguePage({searchParams}:Props) {
+  const query=await searchParams;
+  const initialPage=query.q||query.tags?null:await getPublishedStonePage().catch(()=>null);
   return (
-    <>
+    <main className="flex flex-col gap-3">
       <div className="w-full scroll-mt-22 lg:scroll-mt-26">
         <CatalogueHero />
       </div>
@@ -22,10 +32,10 @@ export default function CataloguePage() {
           </div>
         }
       >
-        <PublicCatalogueClient />
+        <PublicCatalogueClient initialPage={initialPage} />
       </Suspense>
 
       <LegacyCTA />
-    </>
+    </main>
   );
 }

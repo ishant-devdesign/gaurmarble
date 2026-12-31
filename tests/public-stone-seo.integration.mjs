@@ -1,0 +1,43 @@
+// Run against a local test build with NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321.
+// The fixture only accepts read-only queries and never uses real company data.
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {spawn} from "node:child_process";
+const port=process.env.GAUR_SEO_TEST_PORT||"54322";
+const origin="http://127.0.0.1:"+port;
+const id="550e8400-e29b-41d4-a716-446655440001";
+const draft="550e8400-e29b-41d4-a716-446655440002";
+const row={id,serial_number:"QA-M12",name:"Fixture White Marble",description:"Fixture dark veins.",image_url:null,updated_at:"2026-01-01T00:00:00Z",entry_tags:[{tags:{id:"tag",name:"White",tag_groups:{name:"Color",icon:"palette"}}}]};
+
+test("public catalogue HTML and canonical published stone detail work without JavaScript; drafts do not leak",{timeout:120000},async()=>{
+ const calls=[];
+ const fixture=createServer((req,res)=>{
+  const url=new URL(req.url,"http://127.0.0.1");
+  calls.push([req.method,url.pathname,url.searchParams.get("status")]);
+  res.setHeader("Content-Type","application/json");
+  if(req.method!=="GET"||url.pathname!=="/rest/v1/catalogue_entries"||url.searchParams.get("status")!=="eq.published"){res.statusCode=403;res.end(JSON.stringify({message:"Expected published GET only"}));return;}
+  const selected=url.searchParams.get("id");
+  const rows=selected&&selected!=="eq."+id?[]:[row];
+  res.setHeader("Content-Range",rows.length?"0-0/1":"*/0");
+  res.end(JSON.stringify(rows));
+ });
+ await new Promise((resolve,reject)=>fixture.listen(54321,"127.0.0.1",resolve).once("error",reject));
+ const app=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p",port],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54321",NEXT_PUBLIC_SUPABASE_ANON_KEY:"test-only",SUPABASE_SERVICE_ROLE_KEY:"test-only",NEXT_TELEMETRY_DISABLED:"1"},stdio:["ignore","pipe","pipe"]});
+ let logs="";app.stdout.on("data",x=>logs+=x);app.stderr.on("data",x=>logs+=x);
+ try{
+  for(let i=0;i<100;i++){try{if((await fetch(origin+"/favicon.ico")).ok)break;}catch{}await new Promise(r=>setTimeout(r,200));}
+  const catalogue=await fetch(origin+"/catalogue");assert.equal(catalogue.status,200);
+  const html=await catalogue.text();assert.match(html,/Fixture White Marble/);assert.match(html,new RegExp('href="/catalogue/stone/'+id+'"'));
+  const detail=await fetch(origin+"/catalogue/stone/"+id);assert.equal(detail.status,200);
+  const page=await detail.text();assert.match(page,/<h1[^>]*>Fixture White Marble<\/h1>/);assert.match(page,/Fixture dark veins\./);
+  assert.match(page,new RegExp('rel="canonical" href="https://gaurmarble.com/catalogue/stone/'+id+'"'));
+  assert.match(page,/"@type":"Product"/);assert.match(page,/"@type":"BreadcrumbList"/);
+  assert.doesNotMatch(page,/"(offers|aggregateRating|review)":/);
+  const gone=await fetch(origin+"/catalogue/stone/"+draft);assert.equal(gone.status,404);assert.doesNotMatch(await gone.text(),/Fixture White Marble/);
+  const malformed=await fetch(origin+"/catalogue/stone/not-an-id");assert.equal(malformed.status,404);
+  const search=await fetch(origin+"/catalogue?q=marble");const searchHtml=await search.text();assert.match(searchHtml,/name="robots" content="noindex, follow"/);
+  assert.ok(calls.every(([method,,status])=>method==="GET"&&status==="eq.published"));
+ }catch(error){throw Error(error.message+"\n"+logs);}
+ finally{app.kill("SIGTERM");await new Promise(resolve=>fixture.close(resolve));}
+});
