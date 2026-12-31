@@ -66,7 +66,7 @@ export default function Pagination({
   if (totalPages <= 1) return null;
 
   return (
-    <nav aria-label="Catalogue pagination" className="w-full pt-1 md:pt-4">
+    <nav aria-label="Catalogue pagination" className="w-full shrink-0 pt-1 md:pt-4">
       {/* One compact row on phones; page jump stays available on demand. */}
       <div className="flex flex-col gap-1.5 md:hidden">
         <div className="flex items-center justify-between gap-2 rounded-full bg-input-background p-1">
