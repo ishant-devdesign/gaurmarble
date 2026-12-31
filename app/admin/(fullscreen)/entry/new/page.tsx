@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 import EditorShell from "@/components/admin/catalogue/EditorShell";
+import PhotoAssistPanel from "@/components/admin/catalogue/PhotoAssistPanel";
 import StepDetails from "@/components/admin/catalogue/StepDetails";
 import StepTags from "@/components/admin/catalogue/StepTags";
 import EntryPreview from "@/components/admin/catalogue/EntryPreview";
@@ -12,6 +13,8 @@ import CustomButton from "@/components/ui/CustomButton";
 import { ChevronLeft } from "lucide-react";
 import { useAlert } from "@/components/ui/AlertProvider";
 import StepTagsSkeleton from "@/components/admin/catalogue/StepTagsSkeleton";
+import { missingRequiredGroups } from "@/lib/admin/required-tags";
+import { publishDraft, validSerial, type DraftCheckpoint } from "@/lib/admin/draft-workflow";
 import type { TagGroup } from "@/components/admin/catalogue/StepTags";
 
 /* =========================
@@ -91,7 +94,7 @@ async function publishEntry(entryId: string) {
   const res = await fetch("/api/admin/catalogue/publish", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ entryId }), // ✅ correct key
+    body: JSON.stringify({ entryId, reviewedRequiredTags: true }), // gated by confirmed step
   });
 
   if (!res.ok) {
@@ -111,7 +114,11 @@ export default function NewEntryPage() {
   const [loadingTags, setLoadingTags] = useState(false);
 
   const [showBackDialog, setShowBackDialog] = useState(false);
-  const [savingDraft, setSavingDraft] = useState(false);
+  const [tagError, setTagError] = useState("");
+  const [tagRetry, setTagRetry] = useState(0);
+  const [tagsConfirmed, setTagsConfirmed] = useState(false);
+  const checkpoint = useRef<DraftCheckpoint<File>>({entryId:null,uploadedImage:null});
+  const savingRef = useRef(false);
   const serialValidationTimeoutRef = useRef<number | null>(null);
   const [serialChecking, setSerialChecking] = useState(false);
 
@@ -131,7 +138,6 @@ export default function NewEntryPage() {
     isDirty: false,
   });
 
-  const SERIAL_FORMAT_REGEX = /^[A-Z0-9-]+$/;
 
   /* =========================
      Debounced serial validation (1s) + instant format validation
@@ -139,83 +145,43 @@ export default function NewEntryPage() {
      - Ensures that the response is applied only if the serial hasn't changed
   ========================= */
   useEffect(() => {
-    // clear any existing debounce
-    if (serialValidationTimeoutRef.current) {
-      clearTimeout(serialValidationTimeoutRef.current);
-    }
-
-    const raw = state.serialNumber.trim();
-
-    // empty = reset everything
-    if (!raw) {
-      setIsSerialFormatValid(true);
-      setIsSerialValid(false);
-      setSerialChecking(false);
-      return;
-    }
-
-    // instant format validation (only allow A-Z, 0-9, hyphen)
-    if (!SERIAL_FORMAT_REGEX.test(raw)) {
-      setIsSerialFormatValid(false);
-      setIsSerialValid(false);
-      setSerialChecking(false);
-      return;
-    }
-
-    setIsSerialFormatValid(true);
-
-    const serialToValidate = raw.toUpperCase();
-
-    serialValidationTimeoutRef.current = window.setTimeout(async () => {
-      setSerialChecking(true);
-
-      try {
-        const res = await fetch("/api/admin/catalogue/check-serial", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ serial: serialToValidate }),
-        });
-
-        if (!res.ok) throw new Error("Check failed");
-
-        const data = await res.json();
-
-        // only apply if serial still matches
-        if (state.serialNumber.trim().toUpperCase() === serialToValidate) {
-          setIsSerialValid(!data.exists);
-        }
-      } catch (e) {
-        console.error(e);
-        if (state.serialNumber.trim().toUpperCase() === serialToValidate) {
-          setIsSerialValid(false);
-        }
-      } finally {
-        if (state.serialNumber.trim().toUpperCase() === serialToValidate) {
-          setSerialChecking(false);
-        }
-      }
-    }, 1000);
-
-    return () => {
-      if (serialValidationTimeoutRef.current) {
-        clearTimeout(serialValidationTimeoutRef.current);
-      }
-    };
-  }, [state.serialNumber]);
+    if (checkpoint.current.entryId) { setIsSerialValid(true); setSerialChecking(false); return; }
+    const serial = state.serialNumber.trim().toUpperCase();
+    setIsSerialValid(false);
+    setIsSerialFormatValid(!serial || validSerial(serial));
+    if (!validSerial(serial)) {setSerialChecking(false);return;}
+    const controller = new AbortController();
+    let current = true;
+    setSerialChecking(true);
+    serialValidationTimeoutRef.current = window.setTimeout(async()=>{
+      try{
+        const res=await fetch("/api/admin/catalogue/check-serial",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({serial}),signal:controller.signal});
+        if(!res.ok)throw new Error("Check failed");
+        const data=await res.json();
+        if(current)setIsSerialValid(data.exists===false);
+      } catch{if(current)setIsSerialValid(false);}
+      finally{if(current)setSerialChecking(false);}
+    },350);
+    return()=>{current=false;controller.abort();if(serialValidationTimeoutRef.current)clearTimeout(serialValidationTimeoutRef.current);};
+  },[state.serialNumber]);
+  useEffect(()=>()=>{if(state.imageUrl?.startsWith("blob:"))URL.revokeObjectURL(state.imageUrl);},[state.imageUrl]);
 
   /* =========================
      Load tags (Step 2 only)
   ========================= */
   useEffect(() => {
-    if (step !== 2) return;
+    if (step === 3) return;
 
     let cancelled = false;
 
     (async () => {
       try {
         setLoadingTags(true);
+        setTagError("");
         const data = await fetchTags();
         if (!cancelled) setTagGroups(data.groups);
+      } catch {
+        if (!cancelled) setTagError("Unable to load tags. Please retry.");
       } finally {
         if (!cancelled) setLoadingTags(false);
       }
@@ -224,7 +190,7 @@ export default function NewEntryPage() {
     return () => {
       cancelled = true;
     };
-  }, [step]);
+  }, [step,tagRetry]);
 
   /* =========================
      Validation (Step 1)
@@ -232,7 +198,7 @@ export default function NewEntryPage() {
   const isStep1Valid =
     state.serialNumber.trim() &&
     isSerialFormatValid &&
-    isSerialValid &&
+    isSerialValid && !serialChecking &&
     state.name.trim() &&
     state.imageUrl;
 
@@ -255,40 +221,26 @@ export default function NewEntryPage() {
   /* =========================
      Step 2 Save
   ========================= */
+  const missing = missingRequiredGroups(tagGroups,state.selectedTagIds);
+  useEffect(()=>setTagsConfirmed(false),[state.selectedTagIds]);
   async function handleSaveFromStep2() {
+    if(savingRef.current||!isStep1Valid||loadingTags||tagError||missing.length||!tagsConfirmed)return;
+    savingRef.current=true;setSavingStep2(true);
     try {
-      setSavingStep2(true);
-
-      // 1️⃣ Create entry via draft (technical step only)
-      const data = await createDraft({
-        serialNumber: state.serialNumber,
-        name: state.name,
-        description: state.description,
+      const details={serialNumber:state.serialNumber.trim(),name:state.name.trim(),description:state.description.trim()};
+      await publishDraft(checkpoint.current,details,state.imageFile,state.selectedTagIds,{
+        create:async details=>(await createDraft(details)).draft.id,
+        update:(entryId,details)=>updateDetails({entryId,...details}),
+        upload:uploadImage,
+        tags:(entryId,tagIds)=>saveTags({entryId,tagIds}),
+        publish:publishEntry,
+        onDraft:entryId=>setState(previous=>({...previous,entryId,status:"draft"})),
       });
-
-      const entryId = data.draft.id;
-
-      // 2️⃣ Upload image (if any)
-      if (state.imageFile) {
-        await uploadImage(entryId, state.imageFile);
-      }
-
-      // 3️⃣ Save tags
-      await saveTags({
-        entryId,
-        tagIds: state.selectedTagIds,
-      });
-
-      // 4️⃣ Publish immediately
-      await publishEntry(entryId);
-
+      setState(previous=>({...previous,status:"published",isDirty:false}));
       setStep(3);
-    } catch (e) {
-      console.error(e);
-      showAlert("Failed to save entry", "error");
-    } finally {
-      setSavingStep2(false);
-    }
+    }catch{
+      showAlert(checkpoint.current.entryId?"Your draft is saved. Retry publishing to finish this same entry.":"Could not create entry. Check the serial number and retry.","error");
+    }finally{savingRef.current=false;setSavingStep2(false);}
   }
 
   /* -------------------------
@@ -317,18 +269,19 @@ export default function NewEntryPage() {
         finished={step === 3}
         left={
           step === 1 ? (
-            <div className="flex flex-col gap-3 overflow-hidden h-full justify-between">
+            <div className="flex flex-col gap-3 min-h-0 h-full justify-between overflow-y-auto">
+              <p className="text-sm font-medium">Step 1 of 3 · Stone details</p>
               <StepDetails
                 serialNumber={state.serialNumber}
                 name={state.name}
                 description={state.description}
                 imageUrl={state.imageUrl}
                 serialValid={isSerialValid}
+                serialReadOnly={!!state.entryId}
+                photoAssist={<PhotoAssistPanel photo={state.imageFile} title={state.name} description={state.description} selectedTagIds={state.selectedTagIds} onApply={patch=>setState(previous=>({...previous,name:patch.title??previous.name,description:patch.description??previous.description,selectedTagIds:patch.tagIds?[...new Set([...previous.selectedTagIds,...patch.tagIds])]:previous.selectedTagIds,isDirty:true}))}/>}
                 serialChecking={serialChecking}
                 serialFormatValid={isSerialFormatValid}
-                onChangeSerial={(v) =>
-                  setState((p) => ({ ...p, serialNumber: v, isDirty: true }))
-                }
+                onChangeSerial={(v) => {setIsSerialValid(false);setSerialChecking(true);setState((p) => ({ ...p, serialNumber: v, isDirty: true }));}}
                 onChangeName={(v) =>
                   setState((p) => ({ ...p, name: v, isDirty: true }))
                 }
@@ -347,7 +300,7 @@ export default function NewEntryPage() {
 
               <div className="flex justify-between">
                 <button
-                  onClick={() => setShowBackDialog(true)}
+                  onClick={() => state.isDirty ? setShowBackDialog(true) : router.push("/admin/inventory")}
                   className=" whitespace-nowrap
             text-lg md:text-2xl
             group-hover:text-white rounded-full bg-gray-100 px-6 py-4 flex items-center gap-2 md:gap-3 hover:bg-black hover:text-gray-100 transition-colors duration-300"
@@ -357,7 +310,7 @@ export default function NewEntryPage() {
                 </button>
 
                 <CustomButton
-                  onClick={() => setStep(2)}
+                  onClick={() => {setTagsConfirmed(false);setStep(2);}}
                   disabled={!isStep1Valid}
                 >
                   Next
@@ -365,8 +318,9 @@ export default function NewEntryPage() {
               </div>
             </div>
           ) : step === 2 ? (
-            <div className="flex flex-col gap-3 overflow-hidden h-full justify-between">
-              {loadingTags ? (
+            <div className="flex flex-col gap-3 min-h-0 h-full justify-between overflow-y-auto">
+              <p className="text-sm font-medium">Step 2 of 3 · Classification</p>
+              {tagError ? <div role="alert" className="p-4 rounded-2xl bg-input-background">{tagError} <button className="rounded-full border px-4 py-2" onClick={()=>setTagRetry(n=>n+1)}>Retry</button></div> : loadingTags ? (
                 <div className="space-y-4">
                   <StepTagsSkeleton />
                 </div>
@@ -386,8 +340,13 @@ export default function NewEntryPage() {
                 />
               )}
 
+              <div className="rounded-2xl border border-badge-border bg-input-background p-3 space-y-2">
+                <p className="text-sm font-medium">Required groups: Color, Thickness, Finish, Stone Type.</p>
+                {missing.length ? <p role="status" className="text-sm">Still needed: {missing.join(", ")}. Select thickness and finish using the actual stone specifications.</p> : <label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={tagsConfirmed} onChange={event=>setTagsConfirmed(event.target.checked)} disabled={savingStep2}/><span>I reviewed and confirm the selected tags describe this stone accurately.</span></label>}
+              </div>
               <div className="flex justify-between">
                 <button
+                  disabled={savingStep2}
                   onClick={() => setStep(1)}
                   className="rounded-full bg-gray-100 px-6 py-4 flex items-center gap-3 text-2xl hover:bg-black hover:text-gray-100 transition-colors duration-300"
                 >
@@ -396,9 +355,9 @@ export default function NewEntryPage() {
 
                 <CustomButton
                   onClick={handleSaveFromStep2}
-                  disabled={savingStep2}
+                  disabled={savingStep2 || loadingTags || !!tagError || !!missing.length || !tagsConfirmed}
                 >
-                  {savingStep2 ? "Saving…" : "Save"}
+                  {savingStep2 ? "Publishing…" : "Publish entry"}
                 </CustomButton>
               </div>
             </div>
@@ -408,7 +367,7 @@ export default function NewEntryPage() {
           step === 3 ? (
             <div className="scrollbar-black flex flex-col items-center justify-between text-white w-full h-full rounded-3xl overflow-auto py-6">
               <h2 className="text-xl font-thin text-center w-full">
-                Entry <span className="text-gray-400">Saved.</span>
+                Step 3 of 3 · Entry <span className="text-gray-400">published.</span>
               </h2>
               <div className="flex w-full items-center justify-center h-full min-h-fit p-4">
                 <EntryPreview
@@ -448,8 +407,8 @@ export default function NewEntryPage() {
 
       <ConfirmDialog
         open={showBackDialog}
-        title="Discard entry?"
-        description="Your progress will be lost if you go back."
+        title={state.entryId?"Leave saved draft?":"Discard entry?"}
+        description={state.entryId?"The draft remains in your catalogue. You can finish editing it later.":"Your unsaved progress will be lost if you go back."}
         confirmText="Go back"
         cancelText="Continue editing"
         onConfirm={() => router.push("/admin/inventory")}

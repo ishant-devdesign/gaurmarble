@@ -1,3 +1,5 @@
+import { CookieSettingsButton } from "@/components/analytics/AnalyticsConsent";
+
 export default function Footer() {
   return (
     <footer className="bg-[#D9D9D9] rounded-4xl p-10 md:p-20 flex flex-col gap-24">
@@ -10,8 +12,8 @@ export default function Footer() {
 
         <div className="text-xl md:text-3xl lg:text-4xl xl:text-5xl text-black flex flex-col font-thin justify-between gap-6 w-full">
           <div className="w-full">
-            <p>marble_gaur@gmail.com</p>
-            <p>+91 98101 52115</p>
+            <p><a href="mailto:marble_gaur@gmail.com" data-gaur-contact="email" className="hover:underline">marble_gaur@gmail.com</a></p>
+            <p><a href="tel:+919810152115" data-gaur-contact="phone" className="hover:underline">+91 98101 52115</a></p>
           </div>
           <p className="text-2xl text-neutral-600 font-medium">
             Timeless stone. Crafted by nature, perfected by us.
@@ -45,7 +47,7 @@ export default function Footer() {
             fill="black"
           />
         </svg>
-        <span>Cookies</span>
+        <CookieSettingsButton />
       </div>
     </footer>
   );

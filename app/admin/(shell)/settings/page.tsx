@@ -1,3 +1,4 @@
+import { providerForHost } from "@/lib/admin/inbox";
 import { requireAdmin } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import SettingsClient from "./SettingsClient";
@@ -10,7 +11,7 @@ export default async function SettingsPage() {
 
   const { data: settings, error } = await supabase
     .from("system_settings")
-    .select("*")
+    .select("id,system_email,smtp_host,smtp_port,smtp_secure,from_name,reply_to")
     .single();
 
   if (error) {
@@ -20,8 +21,10 @@ export default async function SettingsPage() {
   return (
     <SettingsClient
       initialSettings={{
-        ...settings,
-        provider: settings?.provider ?? "gmail",
+        id: settings.id, system_email: settings.system_email, smtp_host: settings.smtp_host,
+        smtp_port: settings.smtp_port, smtp_secure: settings.smtp_secure,
+        from_name: settings.from_name, reply_to: settings.reply_to,
+        provider: providerForHost(settings.smtp_host),
       }}
     />
   );

@@ -5,6 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import FiltersBar from "./FiltersBar";
 import PublicEntryPreview from "./PublicEntryPreview";
 import PublicEntrySkeleton from "./PublicEntrySkeleton";
+import QuoteShortlist, { type ShortlistItem } from "./QuoteShortlist";
+import { trackAnalytics } from "@/lib/analytics/events";
+import { MAX_QUOTE_ITEMS } from "@/lib/inquiry/validation";
 
 type Tag = {
   id: string;
@@ -49,6 +52,35 @@ export default function PublicCatalogueClient() {
   const searchParams = useSearchParams();
 
   const [entries, setEntries] = useState<CatalogueEntry[]>([]);
+  const [shortlist, setShortlist] = useState<ShortlistItem[]>([]);
+  const [loadedShortlist, setLoadedShortlist] = useState(false);
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem("gaur-stone-shortlist-v1") || "[]");
+      if (Array.isArray(stored)) {
+        const seen = new Set<string>();
+        setShortlist(stored.filter(item => item && typeof item.id === "string" &&
+          /^[0-9a-f-]{36}$/i.test(item.id) && !seen.has(item.id) && seen.add(item.id) &&
+          typeof item.name === "string" && typeof item.serial_number === "string")
+          .slice(0, MAX_QUOTE_ITEMS).map(item => ({ id: item.id, name: item.name.slice(0, 200), serial_number: item.serial_number.slice(0, 100), quantity: typeof item.quantity === "string" ? item.quantity.slice(0,120) : "", notes: typeof item.notes === "string" ? item.notes.slice(0,300) : "" })));
+      }
+    } catch { /* storage unavailable */ }
+    setLoadedShortlist(true);
+  }, []);
+  useEffect(() => {
+    if (loadedShortlist) try { localStorage.setItem("gaur-stone-shortlist-v1", JSON.stringify(shortlist)); } catch { /* storage unavailable */ }
+  }, [shortlist, loadedShortlist]);
+  const [shortlistNotice, setShortlistNotice] = useState("");
+  function toggleShortlist(entry: CatalogueEntry) {
+    if (shortlist.some(item => item.id === entry.id)) {
+      setShortlist(previous => previous.filter(item => item.id !== entry.id));
+      setShortlistNotice("Stone removed from shortlist.");
+    } else if (shortlist.length < MAX_QUOTE_ITEMS) {
+      setShortlist(previous => [...previous, { id: entry.id, name: entry.name, serial_number: entry.serial_number }]);
+      trackAnalytics("shortlist_add", { item_type: "stone" });
+      setShortlistNotice("Stone added to shortlist.");
+    } else setShortlistNotice("Shortlist is full. Remove a stone first.");
+  }
   const [tagGroups, setTagGroups] = useState<TagGroup[]>([]);
   const [searchInput, setSearchInput] = useState(searchParams.get("q") ?? "");
 
@@ -215,6 +247,8 @@ export default function PublicCatalogueClient() {
 
   return (
     <div className="max-w-7xl mx-auto flex flex-col gap-3 w-full">
+      <QuoteShortlist items={shortlist} setItems={setShortlist} />
+      <p role="status" className="sr-only">{shortlistNotice}</p>
       <FiltersBar
         tagGroups={tagGroups}
         searchInput={searchInput}
@@ -241,7 +275,7 @@ export default function PublicCatalogueClient() {
 
         {/* Real entries */}
         {entries.map((entry) => (
-          <PublicEntryPreview key={entry.id} entry={entry} />
+          <PublicEntryPreview key={entry.id} entry={entry} shortlisted={shortlist.some(item => item.id === entry.id)} onShortlist={() => toggleShortlist(entry)} />
         ))}
 
         {/* Load-more skeletons */}

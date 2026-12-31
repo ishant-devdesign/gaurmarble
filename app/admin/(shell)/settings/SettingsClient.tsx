@@ -1,5 +1,6 @@
 "use client";
 
+import LoginSessions from "@/components/admin/LoginSessions";
 import { useEffect, useState } from "react";
 import CustomButton from "@/components/ui/CustomButton";
 import { useAlert } from "@/components/ui/AlertProvider";
@@ -205,6 +206,7 @@ export default function SettingsClient({
   initialSettings: Settings;
 }) {
   const [settings, setSettings] = useState<Settings>(initialSettings);
+  const [tab,setTab]=useState<"mail"|"sessions">("mail");
   const showAlert = useAlert();
   const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -240,7 +242,7 @@ export default function SettingsClient({
     setSaving(true);
 
     try {
-      await fetch("/api/admin/settings/update", {
+      const res = await fetch("/api/admin/settings/update", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -252,6 +254,7 @@ export default function SettingsClient({
         }),
       });
 
+      if (!res.ok) throw new Error("Failed to save settings");
       showAlert("Settings saved", "success");
       loadSettings();
     } catch {
@@ -266,8 +269,13 @@ export default function SettingsClient({
       {/* Title always visible */}
       <div className="text-5xl md:text-7xl font-light py-1">Settings</div>
 
-      <div className="overflow-y-auto mt-2">
-        {settings && (
+      <div className="flex gap-1 mt-3 bg-input-background p-1 rounded-full w-fit" aria-label="Settings sections">
+        <button aria-pressed={tab==="mail"} onClick={()=>setTab("mail")} className={`px-5 py-2 rounded-full text-sm ${tab==="mail"?"bg-black text-white":""}`}>Email settings</button>
+        <button aria-pressed={tab==="sessions"} onClick={()=>setTab("sessions")} className={`px-5 py-2 rounded-full text-sm ${tab==="sessions"?"bg-black text-white":""}`}>Login sessions</button>
+      </div>
+      <div className="overflow-y-auto mt-3">
+        {tab==="sessions"&&<LoginSessions/>}
+        {tab==="mail"&&settings && (
           <div className="flex flex-col gap-4 max-w-xl">
             <ProviderSelect
               value={settings.provider}
@@ -281,7 +289,7 @@ export default function SettingsClient({
             />
 
             <PasswordInput
-              label="Email App Password"
+              label="New Email App Password (leave blank to keep existing)"
               value={settings.email_app_password ?? ""}
               onChange={(v) =>
                 setSettings({ ...settings, email_app_password: v })

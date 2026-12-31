@@ -98,7 +98,14 @@ export default function AdminAuthPage() {
       if (!isMounted) return;
       if (session) {
         setStatus("checking");
-        window.location.replace("/admin/inventory");
+        try {
+          const result=await fetch("/api/admin/sessions/current",{cache:"no-store"});
+          if(!isMounted)return;
+          if(result.ok){window.location.replace("/admin/inventory");return;}
+          if(result.status===401||result.status===403)await supabase.auth.signOut({scope:"local"});
+          else showAlert("Login verification unavailable. Please try again.","error");
+        }catch{showAlert("Unable to verify this login. Please try again.","error");}
+        if(isMounted)setStatus("idle");
       } else {
         setStatus("idle");
       }

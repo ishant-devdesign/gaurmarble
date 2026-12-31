@@ -1,0 +1,115 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  describePixels, visualSimilarity, colorTagIds, candidateTags, suggestedTitle, descriptionVariant, approvedReferenceUrl, analysePhoto,
+} from "../lib/catalogue/photo-assist.ts";
+
+function patch(rgb, size = 8) {
+  const data = new Uint8ClampedArray(size*size*4);
+  for (let i = 0; i < data.length; i += 4) data.set(typeof rgb === "function" ? [...rgb(i/4),255] : [...rgb,255], i);
+  return describePixels(data,size,size);
+}
+
+test("dominant colour, dark/bright estimate, uniform and textured similarity", () => {
+  const black = patch([16,16,16]);
+  const white = patch([235,235,235]);
+  const grey = patch([120,120,120]);
+  const beige = patch([199,174,146]);
+  const red = patch([170,40,35]);
+  const stripe = patch(i => i%2 ? [240,240,240] : [100,100,100]);
+  assert.equal(black.color,"Black");
+  assert.equal(white.color,"White");
+  assert.equal(grey.color,"Grey");
+  assert.equal(beige.color,"Beige");
+  assert.equal(red.color,"Red");
+  assert.ok(black.lightness < .18);
+  assert.ok(white.lightness > .88);
+  assert.ok(stripe.edge > grey.edge);
+  assert.equal(visualSimilarity(grey,grey),1);
+  assert.ok(visualSimilarity(grey,patch([122,122,122])) > visualSimilarity(grey,red));
+  assert.ok(visualSimilarity(black,white)<.6);
+  assert.equal(suggestedTitle(beige), "Beige stone");
+});
+
+const groups = [
+  { id: "colors", name: "Colour", tags: [{ id:"grey",name:"Gray" },{ id:"beige",name:"Beige" }] },
+  { id: "types", name: "Material", tags: [{ id:"marble",name:"Marble" }] },
+  { id: "surface", name: "Finish", tags: [{ id:"polished",name:"Polished" }] },
+  { id: "origin", name: "Origin", tags: [{ id:"italy",name:"Italy" }] },
+  { id: "application", name: "Application", tags: [{ id:"floor",name:"Flooring" }] },
+  { id: "size", name: "Thickness", tags: [{ id:"thickness",name:"20 mm" }] },
+];
+
+test("only actual available color and reviewed reference material/pattern tags; no invented tags", () => {
+  const grey = patch([110,110,110]);
+  assert.deepEqual(colorTagIds(grey,groups),["grey"]);
+  assert.deepEqual(colorTagIds(patch([20,140,40]),groups),[]);
+  const tags = ["grey","marble","polished","italy","floor","thickness","not-in-taxonomy"].map(id=>({id,name:id,group:{name:"fixture"}}));
+  const result = candidateTags({id:"match",name:"Existing slab",image_url:null,tags},groups);
+  assert.deepEqual(result.map(t=>t.id),["grey","marble"]);
+});
+
+test("description uses confirmed current title and tags, not reference identity or fabricated facts", () => {
+  const text = descriptionVariant("My confirmed slab",["grey","marble","polished","italy","floor","thickness"],groups,0);
+  assert.match(text,/My confirmed slab/);
+  assert.match(text,/Colour: Gray/);
+  assert.match(text,/Material: Marble/);
+  assert.match(text,/Finish: Polished/);
+  assert.doesNotMatch(text,/Italy|Flooring|20 mm|premium|durable/);
+  assert.notEqual(text,descriptionVariant("My confirmed slab",["grey","marble","polished","italy","floor","thickness"],groups,1));
+  assert.equal(descriptionVariant("",["grey"],groups,0),"");
+});
+
+test("reference policy rejects arbitrary URLs, private hosts, unsafe protocols and malformed URL", () => {
+  const origin = "https://gaurmarble.com";
+  const approved = "https://afbsvfbbbllhvtskrpus.supabase.co/storage/v1/object/public/catalogue/stone.jpg";
+  assert.equal(approvedReferenceUrl(approved,origin),approved);
+  assert.equal(approvedReferenceUrl("/images/item.png",origin),origin+"/images/item.png");
+  for (const url of ["https://other.example/photo.jpg","https://127.0.0.1/private.jpg","https://afbsvfbbbllhvtskrpus.supabase.co/storage/v1/object/signed/private.jpg","data:image/png;base64,abc","http://gaurmarble.com/images/a.png","/api/contact"]) assert.equal(approvedReferenceUrl(url,origin),null);
+});
+
+test("analysis never uploads the selected photo; only GETs approved catalogue data and references, resilient fallback", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  const imageBytes = new Uint8ClampedArray(48*48*4);
+  for (let i = 0; i < imageBytes.length; i+=4) imageBytes.set([120,120,120,255],i);
+  globalThis.createImageBitmap = async () => ({ close() {} });
+  globalThis.document = { createElement: () => ({getContext:()=>({fillRect(){},drawImage(){},getImageData:()=>({data:imageBytes})})}) };
+  globalThis.window = { location: { origin:"https://gaurmarble.com" } };
+  const ref = "https://afbsvfbbbllhvtskrpus.supabase.co/storage/v1/object/public/catalogue/fixture.jpg";
+  globalThis.fetch = async (url,init={}) => {
+    requests.push({url,init});
+    if (url === "/api/tags/list") return Response.json({groups});
+    if (url.startsWith("/api/catalogue/list")) return Response.json({total:3,entries:[
+      {id:"one",name:"Known reference",image_url:ref,tags:[{id:"grey",name:"Gray",group:{name:"Colour"}}]},
+      {id:"two",name:"Unsafe reference",image_url:"https://unapproved.example/image.jpg",tags:[]},
+      {id:"three",name:"No photo",image_url:null,tags:[]},
+    ]});
+    if (url === ref) return new Response(new Uint8Array([1,2,3]),{headers:{"Content-Type":"image/jpeg"}});
+    throw Error("Unexpected request");
+  };
+  try {
+    const photo = new File(["never sent"],"new-photo.jpg",{type:"image/jpeg"});
+    const result = await analysePhoto(photo,new AbortController().signal);
+    assert.equal(result.descriptor.color,"Grey");
+    assert.equal(result.total,3);
+    assert.equal(result.compared,1);
+    assert.equal(result.matches[0].reference.name,"Known reference");
+    assert.equal(result.matches[0].score,1);
+    assert.equal(requests.length,3);
+    for(const {url,init} of requests) {
+      assert.ok(url === ref || url.startsWith("/api/"));
+      assert.equal(init.method,undefined);
+      assert.equal(init.body,undefined);
+      assert.equal(init.referrerPolicy,"no-referrer");
+    }
+    globalThis.fetch = async () => new Response("",{status:503});
+    const fallback = await analysePhoto(photo,new AbortController().signal);
+    assert.equal(fallback.descriptor.color,"Grey");
+    assert.deepEqual(fallback.matches,[]);
+    assert.equal(fallback.warnings.length,2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete globalThis.createImageBitmap; delete globalThis.document; delete globalThis.window;
+  }
+});

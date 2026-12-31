@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ChevronUp } from "lucide-react";
 
 export default function EditorShell({
@@ -13,6 +13,7 @@ export default function EditorShell({
   right: React.ReactNode;
   finished?: boolean;
 }) {
+  const reduce = useReducedMotion();
   const [isMobile, setIsMobile] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
 
@@ -36,7 +37,7 @@ export default function EditorShell({
         layout={finished}
         className="flex h-screen p-3"
         animate={{ gap: finished ? 0 : 12 }}
-        transition={{ duration: 0.45, ease: "easeInOut" }}
+        transition={{ duration: reduce ? 0 : 0.3, ease: "easeInOut" }}
       >
         {/* LEFT */}
         <AnimatePresence>
@@ -46,7 +47,7 @@ export default function EditorShell({
               initial={false}
               animate={{ opacity: 1, width: "50%" }}
               exit={{ opacity: 0, width: 0 }}
-              transition={{ duration: 0.45, ease: "easeInOut" }}
+              transition={{ duration: reduce ? 0 : 0.3, ease: "easeInOut" }}
               className="bg-card-background rounded-4xl p-6 mr-3 h-full"
             >
               {left}
@@ -57,7 +58,7 @@ export default function EditorShell({
         {/* RIGHT */}
         <motion.div
           layout={finished}
-          transition={{ duration: 0.45, ease: "easeInOut" }}
+          transition={{ duration: reduce ? 0 : 0.3, ease: "easeInOut" }}
           className="bg-card-background rounded-4xl flex-1 h-full p-6"
           style={{
             backgroundImage: "url('/blackmarble.png')",
@@ -80,11 +81,11 @@ export default function EditorShell({
           <motion.div
             initial={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
+            transition={{ duration: reduce ? 0 : 0.2 }}
             className="
         bg-card-background rounded-4xl p-6
         h-[calc(100vh-100px)]
-        overflow-hidden
+        overflow-y-auto
       "
           >
             {left}
@@ -100,9 +101,7 @@ export default function EditorShell({
             y: finished ? "12px" : previewOpen ? "12px" : "calc(100% - 76px)",
           }}
           transition={{
-            type: "spring",
-            stiffness: 320,
-            damping: 32,
+            ...(reduce ? {duration:0} : {type:"spring",stiffness:320,damping:32} as const),
           }}
           className="
           absolute inset-x-0 bottom-0 z-40
@@ -120,6 +119,7 @@ export default function EditorShell({
         >
           {/* HANDLE (always visible) */}
           <button
+            aria-expanded={previewOpen || finished}
             disabled={finished}
             onClick={() => {
               if (!finished) setPreviewOpen((v) => !v);

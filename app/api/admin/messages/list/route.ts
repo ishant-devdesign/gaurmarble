@@ -1,4 +1,6 @@
 // app/api/admin/messages/list/route.ts
+import { inboxViews, type InboxView } from "@/lib/admin/inbox";
+import { searchExpression, uuidPattern } from "@/lib/admin/inventory";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -9,19 +11,17 @@ export async function GET(req: Request) {
     const supabase = await createSupabaseServerClient();
 
     const { searchParams } = new URL(req.url);
-    const limit = Number(searchParams.get("limit") ?? 20);
+    const requestedLimit = Number(searchParams.get("limit") ?? 20);
+    const limit = Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, Math.floor(requestedLimit))) : 20;
 
     // cursor (composite)
     const cursorCreatedAt = searchParams.get("cursorCreatedAt");
     const cursorId = searchParams.get("cursorId");
 
-    const view = (searchParams.get("view") ?? "inbox") as
-      | "inbox"
-      | "unread"
-      | "archived"
-      | "bin";
+    const view = (searchParams.get("view") ?? "inbox") as InboxView;
+    if (!inboxViews.includes(view)) return NextResponse.json({ error: "Invalid folder" }, { status: 400 });
 
-    const q = searchParams.get("q")?.trim() ?? "";
+    const q = (searchParams.get("q")?.trim() ?? "").slice(0,200);
 
     // base select
     let query = supabase
@@ -35,7 +35,11 @@ export async function GET(req: Request) {
         message,
         created_at,
         status,
-        deleted_at
+        deleted_at,
+        quote_items,
+        notification_status,
+        notification_message_id,
+        notification_mailbox_provider
       `
       )
       // stable ordering
@@ -44,10 +48,11 @@ export async function GET(req: Request) {
       .limit(limit + 1);
 
     // composite cursor condition
-    if (cursorCreatedAt && cursorId) {
+    if (cursorCreatedAt && cursorId && uuidPattern.test(cursorId) && Number.isFinite(Date.parse(cursorCreatedAt))) {
+      const iso = new Date(cursorCreatedAt).toISOString();
       // created_at is the primary time cursor
       query = query.or(
-        `created_at.lt.${cursorCreatedAt},and(created_at.eq.${cursorCreatedAt},id.lt.${cursorId})`
+        `created_at.lt.${iso},and(created_at.eq.${iso},id.lt.${cursorId})`
       );
     }
 
@@ -55,7 +60,7 @@ export async function GET(req: Request) {
     if (q) {
       // search name/email/message
       query = query.or(
-        `name.ilike.%${q}%,email.ilike.%${q}%,message.ilike.%${q}%`
+        searchExpression(q,["name","email","message"])
       );
     }
 
@@ -106,6 +111,10 @@ export async function GET(req: Request) {
         created_at: e.created_at,
         status: e.status,
         deleted_at: e.deleted_at,
+        quote_items: e.quote_items,
+        notification_status: e.notification_status,
+        notification_message_id: e.notification_message_id,
+        notification_mailbox_provider: e.notification_mailbox_provider,
       })),
       hasMore,
       unreadCount: (count ?? 0) as number,

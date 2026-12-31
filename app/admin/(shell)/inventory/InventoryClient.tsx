@@ -50,10 +50,11 @@ export default function InventoryClient() {
   const [entries, setEntries] = useState<InventoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasFetchedForQuery, setHasFetchedForQuery] = useState(false);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 10;
+  const [loadError, setLoadError] = useState("");
   const [totalPages, setTotalPages] = useState<number | null>(null);
 
-  const isEmptyResult = hasFetchedForQuery && entries.length === 0 && !loading;
+  const isEmptyResult = hasFetchedForQuery && entries.length === 0 && !loading && !loadError;
   const [searchInput, setSearchInput] = useState("");
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState<InventoryFilters>({
@@ -72,7 +73,7 @@ export default function InventoryClient() {
   });
 
   const requestIdRef = useRef(0);
-  const debounceRef = useRef<NodeJS.Timeout | null>(null);
+  const previousQuery = useRef(queryKey);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const filterButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -160,6 +161,7 @@ export default function InventoryClient() {
       const requestId = ++requestIdRef.current;
 
       setLoading(true);
+      setLoadError("");
 
       try {
         const { q, mode } = parseSearch();
@@ -186,6 +188,7 @@ export default function InventoryClient() {
         );
 
         const json = await res.json();
+        if (!res.ok) throw new Error("Unable to load catalogue. Please retry.");
 
         // 🚨 Ignore stale responses
         if (requestId !== requestIdRef.current) return;
@@ -194,8 +197,12 @@ export default function InventoryClient() {
         setHasFetchedForQuery(true);
 
         if (typeof json.totalCount === "number") {
-          setTotalPages(Math.ceil(json.totalCount / pageSize));
+          const pages = Math.max(1, Math.ceil(json.totalCount / pageSize));
+          setTotalPages(pages);
+          if (pageNumber > pages) { setPage(pages); updatePageInUrl(pages); }
         }
+      } catch {
+        if (requestId === requestIdRef.current) { setLoadError("Unable to load catalogue. Please retry."); setEntries([]); setTotalPages(null); }
       } finally {
         // Only stop loading if this is the latest request
         if (requestId === requestIdRef.current) {
@@ -207,26 +214,25 @@ export default function InventoryClient() {
   );
 
   useEffect(() => {
-    fetchPage(page);
-  }, [page, fetchPage]);
-
-  useEffect(() => {
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current);
-    }
-
-    debounceRef.current = setTimeout(() => {
-      setPage(1);
-      updatePageInUrl(1);
-      fetchPage(1);
-    }, 300);
-
-    return () => {
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
+    // New search/filter resets pagination before the one debounced fetch;
+    // invalidate in-flight results immediately to prevent stale counts.
+    const queryChanged = previousQuery.current !== queryKey;
+    previousQuery.current = queryKey;
+    ++requestIdRef.current;
+    if (queryChanged) {
+      setLoading(true);
+      setTotalPages(null);
+      setHasFetchedForQuery(false);
+      setEntries([]);
+      if (page !== 1) {
+        setPage(1);
+        updatePageInUrl(1);
+        return;
       }
-    };
-  }, [queryKey, fetchPage]);
+    }
+    const timeout = setTimeout(() => fetchPage(page), queryChanged ? 250 : 0);
+    return () => { clearTimeout(timeout); ++requestIdRef.current; };
+  }, [page, fetchPage, queryKey]);
 
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<InventoryEntry | null>(null);
@@ -242,13 +248,14 @@ export default function InventoryClient() {
   async function confirmDelete() {
     if (!deleteTarget) return;
 
-    await fetch("/api/admin/catalogue/delete", {
+    const res = await fetch("/api/admin/catalogue/delete", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ entryId: deleteTarget.id }),
     });
 
-    setEntries((prev) => prev.filter((e) => e.id !== deleteTarget.id));
+    if (!res.ok) { setLoadError("Unable to delete stone. Please retry."); return; }
+    await fetchPage(page);
 
     setShowDeleteDialog(false);
   }
@@ -399,150 +406,41 @@ export default function InventoryClient() {
         </div>
       )}
 
-      {/* Inventory list */}
-      <div
-        className="overflow-y-auto overflow-x-hidden scroll-smooth"
-        onScroll={(e) => {
-          const el = e.currentTarget;
-
-          const isAtBottom =
-            el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
-        }}
-      >
-        <div className="grid gap-1 md:gap-3 flex-1">
-          {loading
-            ? Array.from({ length: pageSize }).map((_, idx) => (
-                <EntryCardSkeleton key={idx} />
-              ))
-            : entries.map((entry) => (
-                <div
-                  key={entry.id}
-                  className="flex flex-col gap-3 rounded-3xl border border-badge-border p-2 md:p-3 bg-card-background"
-                >
-                  <div className="flex flex-col md:flex-row gap-1 md:gap-4">
-                    <div className="relative rounded-2xl overflow-hidden">
-                      {/* 🔥 Blurred background */}
-                      <div
-                        className="absolute inset-0 scale-110 blur-xl"
-                        style={{
-                          backgroundImage: entry.image_url
-                            ? `url(${entry.image_url})`
-                            : `url({https://t4.ftcdn.net/jpg/06/04/68/47/360_F_604684704_5Q5UBbnspfnpwuYjRvPJBDVdr95xkQzr.jpg})`,
-                          backgroundSize: "cover",
-                          backgroundPosition: "center",
-                        }}
-                      />
-
-                      {/* Optional dark overlay for contrast */}
-                      <div className="absolute inset-0 bg-white/40 backdrop-blur-xs" />
-
-                      {/* ✅ Foreground content (NOT blurred) */}
-                      <div className="relative z-10 p-2">
-                        <div className="w-52 mx-auto aspect-square bg-gray-100 rounded-xl overflow-hidden flex items-center justify-center">
-                          {entry.image_url ? (
-                            <img
-                              src={entry.image_url}
-                              alt={entry.name}
-                              className="h-full w-full object-cover"
-                            />
-                          ) : (
-                            <div className="relative flex flex-col items-center justify-center text-black p-3">
-                              <img
-                                src="/image-placeholder.svg"
-                                className="w-full"
-                                title="No Image"
-                              />
-                              <span className="absolute mt-2 text-md backdrop-blur-md bg-white/50 px-6 py-2 rounded-full">
-                                No image
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col justify-between gap-1 md:gap-2 flex-1">
-                      <div className="flex flex-col gap-1 md:gap-2">
-                        <div className="flex justify-between gap-2 items-center">
-                          <div className="flex items-start gap-2">
-                            <span className="flex justify-center whitespace-nowrap items-center font-medium text-sm bg-badge-background border border-badge-border backdrop-blur-sm rounded-full pl-1 pr-3 py-1 w-fit z-10 top-4 left-4">
-                              <Hash className="h-4" />
-                              {entry.serial_number}
-                            </span>
-                          </div>
-                          <div className="flex gap-2 items-center justify-center h-9">
-                            <button
-                              className="text-md bg-button-background rounded-full px-3 h-full py-1 gap-2 font-medium hover:bg-button-hover-background flex items-center text-button-foreground"
-                              onClick={() =>
-                                router.push(`/admin/entry/${entry.id}/edit`)
-                              }
-                            >
-                              <Edit className="inline-block h-4 w-4" />
-                              <div className="hidden md:flex leading-none">
-                                Edit
-                              </div>
-                            </button>
-                            <button
-                              className="text-md bg-rose-500 rounded-full gap-2 px-3 h-full py-1 font-medium hover:bg-rose-600 text-white flex items-center"
-                              onClick={() => openDeleteDialog(entry)}
-                            >
-                              <Trash2 className="inline-block h-4 w-4" />
-                              <div className="hidden md:flex leading-none">
-                                Delete
-                              </div>
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="font-medium text-xl md:text-2xl">
-                          {entry.name}
-                        </div>
-
-                        {entry.description && (
-                          <div className="text-md text-muted">
-                            {entry.description}
-                          </div>
-                        )}
-                      </div>
-                    </div>
+      {/* Compact inventory bento grid: full data remains visible, no hidden hover controls. */}
+      <div className="overflow-y-auto overflow-x-hidden min-h-0 flex-1">
+        <div className="grid grid-cols-1 2xl:grid-cols-2 gap-2 md:gap-3 items-start">
+          {loading ? Array.from({length:pageSize},(_,idx)=><EntryCardSkeleton key={idx}/>) : entries.map(entry=>(
+            <article key={entry.id} className="rounded-3xl border border-badge-border bg-white p-3 md:p-4 flex flex-col gap-3 min-w-0 transition-colors motion-reduce:transition-none hover:border-gray-300">
+              <div className="flex gap-3 flex-wrap sm:flex-nowrap items-start">
+                <div className="w-24 sm:w-32 md:w-36 aspect-square shrink-0 rounded-2xl overflow-hidden bg-input-background border border-badge-border">
+                  {entry.image_url?<img src={entry.image_url} alt={entry.name} loading="lazy" className="w-full h-full object-cover"/>:<div className="w-full h-full flex items-center justify-center flex-col gap-1 text-xs opacity-60"><img src="/image-placeholder.svg" alt="" className="w-12"/>No image</div>}
+                </div>
+                <div className="flex-1 min-w-[120px] flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-badge-border bg-badge-background px-2 py-1 text-xs font-medium break-all flex items-center gap-1"><Hash size={14}/>{entry.serial_number}</span>
+                    <span className={`rounded-full px-3 py-1 text-xs font-medium ${entry.status==="published"?"bg-black text-white":"border border-badge-border bg-input-background"}`}>{entry.status==="published"?"Published":"Draft"}</span>
                   </div>
-
-                  {/* Tags grouped by tag group */}
-                  <div className="flex flex-wrap gap-1 md:gap-3">
-                    {Object.values(
-                      entry.tags.reduce<
-                        Record<string, { icon: string; names: string[] }>
-                      >((acc, tag) => {
-                        const groupKey = tag.group.icon;
-
-                        if (!acc[groupKey]) {
-                          acc[groupKey] = {
-                            icon: tag.group.icon,
-                            names: [],
-                          };
-                        }
-
-                        acc[groupKey].names.push(tag.name);
-                        return acc;
-                      }, {}),
-                    ).map((group, idx) => (
-                      <div
-                        key={idx}
-                        className="flex items-start gap-2 bg-badge-background border border-badge-border rounded-2xl p-1 text-md pr-2"
-                      >
-                        <div className="w-6 h-6 flex justify-center items-center pl-1">
-                          {getTagGroupIcon(group.icon)}
-                        </div>
-                        <span>{group.names.join(" · ")}</span>
-                      </div>
-                    ))}
+                  <h2 className="text-2xl font-medium break-words leading-tight">{entry.name}</h2>
+                  {entry.description&&<p className="text-sm text-gray-600 break-words whitespace-pre-wrap">{entry.description}</p>}
+                  <div className="flex flex-wrap gap-1">
+                    {Object.values(entry.tags.reduce<Record<string,{icon:string;names:string[]}>>((acc,tag)=>{const key=tag.group.icon;(acc[key]??={icon:key,names:[]}).names.push(tag.name);return acc;},{})).map((group,idx)=><span key={idx} className="flex gap-1 items-start rounded-2xl border border-badge-border bg-badge-background px-2 py-1 text-xs min-w-0"><span className="shrink-0">{getTagGroupIcon(group.icon)}</span><span className="break-words">{group.names.join(" · ")}</span></span>)}
                   </div>
                 </div>
-              ))}
+              </div>
+              <div className="flex justify-between items-center gap-2 border-t border-badge-border pt-2 flex-wrap">
+                <span className="text-xs opacity-60">Updated {entry.updated_at?new Date(entry.updated_at).toLocaleDateString():"—"}</span>
+                <div className="flex gap-2 flex-wrap">
+                  <button type="button" aria-label={`Edit ${entry.name}`} onClick={()=>router.push(`/admin/entry/${entry.id}/edit`)} className="rounded-full bg-black text-white px-3 py-2 text-sm font-medium flex items-center gap-2 hover:bg-gray-700 focus-visible:outline-2 focus-visible:outline-accent"><Edit size={16}/>Edit</button>
+                  <button type="button" aria-label={`Delete ${entry.name}`} onClick={()=>openDeleteDialog(entry)} className="rounded-full border border-rose-200 text-rose-600 px-3 py-2 text-sm font-medium flex items-center gap-2 hover:bg-rose-50 focus-visible:outline-2 focus-visible:outline-accent"><Trash2 size={16}/>Delete</button>
+                </div>
+              </div>
+            </article>
+          ))}
         </div>
       </div>
 
-      {typeof totalPages === "number" && totalPages > 1 && (
+      {loadError && <div role="alert" className="p-3 flex gap-3 items-center">{loadError}<button onClick={() => fetchPage(page)} className="rounded-full border px-4 py-2">Retry</button></div>}
+      {!loading && typeof totalPages === "number" && totalPages > 1 && (
         <Pagination
           page={page}
           totalPages={totalPages}

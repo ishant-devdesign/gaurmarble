@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Archivo } from "next/font/google";
 import "./globals.css";
+import { SITE_URL } from "@/lib/seo";
 import { AlertProvider } from "@/components/ui/AlertProvider";
 
 const archivo = Archivo({
@@ -10,13 +11,11 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "https://gaur-marble.vercel.app",
-  ),
+  metadataBase: new URL(SITE_URL),
   title: "Gaur Marble & Granite",
   description: "Quality Stone for Every Space.",
   applicationName: "Gaur Marble & Granite",
-  keywords: ["marble", "granite", "mixtures", "stone catalogue", "Gaur Marble"],
+  keywords: ["marble", "granite", "natural stone", "stone catalogue", "Gaur Marble"],
   authors: [{ name: "Gaur Marble" }],
   openGraph: {
     title: "Gaur Marble & Granite",

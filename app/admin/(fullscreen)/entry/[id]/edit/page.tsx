@@ -4,6 +4,8 @@ import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import EditorShell from "@/components/admin/catalogue/EditorShell";
+import PhotoAssistPanel from "@/components/admin/catalogue/PhotoAssistPanel";
+import { missingRequiredGroups, newlyMissingGroups } from "@/lib/admin/required-tags";
 import StepDetails from "@/components/admin/catalogue/StepDetails";
 import StepTags from "@/components/admin/catalogue/StepTags";
 import EntryPreview from "@/components/admin/catalogue/EntryPreview";
@@ -72,7 +74,7 @@ async function publishEntry(entryId: string) {
   const res = await fetch("/api/admin/catalogue/publish", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ entryId }), // ✅ correct key
+    body: JSON.stringify({ entryId, reviewedRequiredTags: true }), // gated by confirmed step
   });
 
   if (!res.ok) {
@@ -97,6 +99,10 @@ export default function EditEntryPage({
   // <-- tagGroups state (parent owns it)
   const [tagGroups, setTagGroups] = useState<TagGroup[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
+  const [tagError,setTagError]=useState("");
+  const [tagRetry,setTagRetry]=useState(0);
+  const [tagsConfirmed,setTagsConfirmed]=useState(false);
+  const [originalTags,setOriginalTags]=useState<string[]>([]);
   const [savingStep2, setSavingStep2] = useState(false);
   const [showBackDialog, setShowBackDialog] = useState(false);
 
@@ -106,7 +112,8 @@ export default function EditEntryPage({
   useEffect(() => {
     fetch(`/api/admin/catalogue/${id}`)
       .then((r) => r.json())
-      .then((data) =>
+      .then((data) => {
+        setOriginalTags(data.tagIds ?? []);
         setState({
           entryId: data.entry.id,
           serialNumber: data.entry.serial_number,
@@ -117,8 +124,8 @@ export default function EditEntryPage({
           selectedTagIds: data.tagIds ?? [],
           status: data.entry.status,
           isDirty: false,
-        }),
-      );
+        });
+      });
   }, [id]);
 
   /* 🔥 Load tags immediately (needed for Step 1 preview) */
@@ -127,10 +134,10 @@ export default function EditEntryPage({
 
     (async () => {
       try {
-        setLoadingTags(true);
+        setLoadingTags(true);setTagError("");
         const data = await fetchTags();
         if (!cancelled) setTagGroups(data.groups);
-      } finally {
+      } catch { if(!cancelled)setTagError("Unable to load tags. Please retry."); } finally {
         if (!cancelled) setLoadingTags(false);
       }
     })();
@@ -138,9 +145,13 @@ export default function EditEntryPage({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tagRetry]);
 
+  useEffect(()=>setTagsConfirmed(false),[state?.selectedTagIds]);
   if (!state) return null;
+  const missing=missingRequiredGroups(tagGroups,state.selectedTagIds);
+  const missingBlocking=state.status==="published"?newlyMissingGroups(tagGroups,originalTags,state.selectedTagIds):missing;
+  const canSave=!loadingTags&&!tagError&&!missingBlocking.length&&(state.status==="published"||tagsConfirmed);
 
   /* Step-1 validation */
   const isStep1Valid =
@@ -161,7 +172,7 @@ export default function EditEntryPage({
           .filter((t) => state.selectedTagIds.includes(t.id));
 
   async function handleSaveFromStep2() {
-    if (!state) return;
+    if (!state || !canSave || savingStep2) return;
 
     try {
       setSavingStep2(true);
@@ -209,12 +220,14 @@ export default function EditEntryPage({
         finished={step === 3}
         left={
           step === 1 ? (
-            <div className="flex flex-col gap-3 overflow-hidden h-full justify-between">
+            <div className="flex flex-col gap-3 overflow-y-auto min-h-0 h-full justify-between">
+              <p className="text-sm font-medium">Step 1 of 3 · Stone details</p>
               <StepDetails
                 serialNumber={state.serialNumber}
                 name={state.name}
                 description={state.description}
                 imageUrl={state.imageUrl}
+                photoAssist={<PhotoAssistPanel photo={state.imageFile} title={state.name} description={state.description} selectedTagIds={state.selectedTagIds} onApply={patch=>setState(previous=>previous?({...previous,name:patch.title??previous.name,description:patch.description??previous.description,selectedTagIds:patch.tagIds?[...new Set([...previous.selectedTagIds,...patch.tagIds])]:previous.selectedTagIds,isDirty:true}):previous)}/>}
                 serialReadOnly
                 onChangeSerial={() => {}}
                 onChangeName={(v) => setState((p) => ({ ...p!, name: v }))}
@@ -247,8 +260,9 @@ export default function EditEntryPage({
               </div>
             </div>
           ) : step === 2 ? (
-            <div className="flex flex-col gap-3 overflow-hidden h-full justify-between">
-              {loadingTags ? (
+            <div className="flex flex-col gap-3 overflow-y-auto min-h-0 h-full justify-between">
+              <p className="text-sm font-medium">Step 2 of 3 · Classification</p>
+              {tagError?<div role="alert">{tagError} <button onClick={()=>setTagRetry(n=>n+1)} className="rounded-full border px-4 py-2">Retry</button></div>:loadingTags ? (
                 <div className="space-y-4">
                   <StepTagsSkeleton />
                 </div>
@@ -268,8 +282,13 @@ export default function EditEntryPage({
                 />
               )}
 
+              <div className="rounded-2xl bg-input-background border border-badge-border p-3 text-sm space-y-2">
+                {missingBlocking.length>0?<p role="status">Required tags missing: {missingBlocking.join(", ")}.</p>:missing.length>0?<p>Legacy entry: {missing.join(", ")} still missing. Existing gaps are allowed for unrelated edits; add these details when known.</p>:<p>All four required tag groups selected.</p>}
+                {state.status!=="published"&&!missingBlocking.length&&<label className="flex gap-2"><input type="checkbox" checked={tagsConfirmed} onChange={e=>setTagsConfirmed(e.target.checked)}/><span>I reviewed and confirm these tags are accurate.</span></label>}
+              </div>
               <div className="flex justify-between">
                 <button
+                  disabled={savingStep2}
                   onClick={() => setStep(1)}
                   className="rounded-full bg-gray-100 px-6 py-4 flex items-center gap-3 text-2xl hover:bg-black hover:text-gray-100 transition-colors duration-300"
                 >
@@ -278,9 +297,9 @@ export default function EditEntryPage({
 
                 <CustomButton
                   onClick={handleSaveFromStep2}
-                  disabled={savingStep2}
+                  disabled={savingStep2 || !canSave}
                 >
-                  {savingStep2 ? "Saving…" : "Save"}
+                  {savingStep2 ? "Saving…" : state.status==="published"?"Save changes":"Publish entry"}
                 </CustomButton>
               </div>
             </div>

@@ -2,6 +2,8 @@
 import { requireAdmin } from "@/lib/supabase/auth";
 import ShellClient from "./ShellClient";
 
+export const dynamic = "force-dynamic";
+
 export const metadata = {
   title: "GMG Admin",
   robots: {

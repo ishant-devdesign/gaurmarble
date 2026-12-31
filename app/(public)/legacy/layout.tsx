@@ -1,4 +1,8 @@
+import { pageMetadata } from "@/lib/seo";
+
 import Header from "@/components/ui/Header";
+
+export const metadata = pageMetadata("/legacy");
 
 export default function CatalogueLayout({
   children,
