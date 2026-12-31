@@ -25,6 +25,7 @@ type EntryEditorState = {
   description: string;
   imageFile: File | null;
   imageUrl: string | null;
+  originalImageUrl: string | null;
   selectedTagIds: string[];
   status: "draft" | "published";
   isDirty: boolean;
@@ -121,6 +122,7 @@ export default function EditEntryPage({
           description: data.entry.description ?? "",
           imageFile: null,
           imageUrl: data.entry.image_url,
+          originalImageUrl: data.entry.image_url,
           selectedTagIds: data.tagIds ?? [],
           status: data.entry.status,
           isDirty: false,
@@ -227,7 +229,7 @@ export default function EditEntryPage({
                 name={state.name}
                 description={state.description}
                 imageUrl={state.imageUrl}
-                photoAssist={<PhotoAssistPanel photo={state.imageFile} title={state.name} description={state.description} selectedTagIds={state.selectedTagIds} onApply={patch=>setState(previous=>previous?({...previous,name:patch.title??previous.name,description:patch.description??previous.description,selectedTagIds:patch.tagIds?[...new Set([...previous.selectedTagIds,...patch.tagIds])]:previous.selectedTagIds,isDirty:true}):previous)}/>}
+                photoAssist={<PhotoAssistPanel photo={state.imageFile} existingPhotoUrl={state.originalImageUrl} entryId={state.entryId} title={state.name} description={state.description} selectedTagIds={state.selectedTagIds} onApply={patch=>setState(previous=>previous?({...previous,name:patch.title??previous.name,description:patch.description??previous.description,selectedTagIds:[...new Set([...previous.selectedTagIds,...(patch.tagIds??[])])].filter(id=>!patch.removeTagIds?.includes(id)),isDirty:true}):previous)}/>}
                 serialReadOnly
                 onChangeSerial={() => {}}
                 onChangeName={(v) => setState((p) => ({ ...p!, name: v }))}

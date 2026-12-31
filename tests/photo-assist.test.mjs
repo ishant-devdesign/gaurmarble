@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  describePixels, visualSimilarity, colorTagIds, candidateTags, suggestedTitle, descriptionVariant, approvedReferenceUrl, analysePhoto,
+  describePixels, visualSimilarity, colorTagIds, candidateTags, suggestedTitle, descriptionVariant, approvedReferenceUrl, analysePhoto, approvedStoredPhotoUrl, choosePhotoSource, visualAppearance, describePhotoSource, suggestVisualTags,
 } from "../lib/catalogue/photo-assist.ts";
 
 function patch(rgb, size = 8) {
@@ -112,4 +112,94 @@ test("analysis never uploads the selected photo; only GETs approved catalogue da
     globalThis.fetch = originalFetch;
     delete globalThis.createImageBitmap; delete globalThis.document; delete globalThis.window;
   }
+});
+
+test("current saved photo is eligible only from the exact public catalogue bucket; edited file takes precedence", () => {
+  const stored = "https://afbsvfbbbllhvtskrpus.supabase.co/storage/v1/object/public/catalogue-images/catalogue/entry/photo.jpg";
+  const edited = new File(["local"],"edited.jpg",{type:"image/jpeg"});
+  assert.equal(approvedStoredPhotoUrl(stored),stored);
+  assert.equal(choosePhotoSource(null,stored),stored);
+  assert.equal(choosePhotoSource(edited,stored),edited);
+  for (const href of [
+    "https://other.example/photo.jpg",
+    "https://afbsvfbbbllhvtskrpus.supabase.co/storage/v1/object/public/other-bucket/photo.jpg",
+    stored+"?token=private",
+    stored+"#secret",
+    "blob:https://gaurmarble.com/a",
+    "/api/contact",
+  ]) assert.equal(choosePhotoSource(null,href),null);
+});
+
+test("description derives colour, contrast, and directional visual patterns from actual pixel evidence", () => {
+  const even = patch([140,140,140]);
+  const striped = patch(i=>i%2?[238,238,238]:[65,65,65]);
+  const beige = patch([199,174,146]);
+  assert.match(visualAppearance(even).contrast,/relatively even/);
+  assert.match(visualAppearance(striped).contrast,/pronounced/);
+  assert.match(visualAppearance(striped).pattern,/linear pattern/);
+  assert.match(visualAppearance(beige).color,/beige/);
+  const text=descriptionVariant("Mango",["marble"],groups,0,striped);
+  assert.match(text,/Mango/);
+  assert.match(text,/white and grey|grey and white/);
+  assert.match(text,/light-and-dark contrast/);
+  assert.match(text,/linear pattern/);
+  assert.match(text,/Material: Marble/);
+  assert.doesNotMatch(text,/thickness|origin|Italian|polished|certified|durable/);
+  const alternate=descriptionVariant("Mango",["marble"],groups,1,beige);
+  assert.match(alternate,/beige/);
+  assert.notEqual(alternate,text);
+});
+
+test("stored source is fetched GET-only, current entry ID and original URL are excluded even when crop is a different file", async () => {
+  const originalFetch=globalThis.fetch;
+  const current="https://afbsvfbbbllhvtskrpus.supabase.co/storage/v1/object/public/catalogue-images/catalogue/entry/current.jpg";
+  const other="https://afbsvfbbbllhvtskrpus.supabase.co/storage/v1/object/public/catalogue-images/catalogue/other/photo.jpg";
+  const calls=[];
+  const imageBytes=new Uint8ClampedArray(48*48*4);
+  for(let i=0;i<imageBytes.length;i+=4)imageBytes.set([190,170,141,255],i);
+  globalThis.createImageBitmap=async()=>({close(){}});
+  globalThis.document={createElement:()=>({getContext:()=>({fillRect(){},drawImage(){},getImageData:()=>({data:imageBytes})})})};
+  globalThis.window={location:{origin:"https://gaurmarble.com"}};
+  globalThis.fetch=async(url,init={})=>{
+    calls.push({url,init});
+    if(url==="/api/tags/list")return Response.json({groups});
+    if(url.startsWith("/api/catalogue/list"))return Response.json({total:3,entries:[
+      {id:"self",name:"Mango",image_url:current,tags:[]},
+      {id:"same-url",name:"Same photo URL",image_url:current,tags:[]},
+      {id:"other",name:"Other slab",image_url:other,tags:[]},
+    ]});
+    if(url===current||url===other)return new Response(new Uint8Array([1,2,3]),{headers:{"Content-Type":"image/jpeg"}});
+    throw Error("Unexpected request");
+  };
+  try {
+    const source=choosePhotoSource(null,current);
+    const result=await analysePhoto(source,new AbortController().signal,"self",current);
+    assert.equal(result.descriptor.color,"Beige");
+    assert.deepEqual(result.matches.map(m=>m.reference.id),["other"]);
+    assert.equal(calls.filter(c=>c.url===current).length,1,"only read the current image as input, not as a reference");
+    const count=calls.length;
+    const edited=new File(["local"],"edited.jpg",{type:"image/jpeg"});
+    const cropped=await analysePhoto(choosePhotoSource(edited,current),new AbortController().signal,"self",current);
+    assert.deepEqual(cropped.matches.map(m=>m.reference.id),["other"]);
+    assert.ok(!calls.slice(count).some(c=>c.url===current),"newly edited file must not read stored self image");
+    assert.ok(calls.every(({init})=>!init.body&&!init.method&&init.referrerPolicy==="no-referrer"));
+    await assert.rejects(()=>describePhotoSource("https://arbitrary.example/image.jpg",new AbortController().signal),/not from approved/);
+  }finally{
+    globalThis.fetch=originalFetch;
+    delete globalThis.createImageBitmap;delete globalThis.document;delete globalThis.window;
+  }
+});
+
+
+test("visual tag suggestions only contain measurable existing colour and pattern tags, never material or finish", () => {
+  const taxonomy = [...groups, {id:"patterns", name:"Pattern",tags:[
+    {id:"striped",name:"Striped"}, {id:"uniform",name:"Uniform"}, {id:"veined",name:"Veined"},
+  ]}];
+  const striped = patch(i=>i%2?[238,238,238]:[65,65,65]);
+  const actual = suggestVisualTags(striped,taxonomy);
+  assert.ok(actual.some(tag=>tag.id==="striped"));
+  assert.ok(!actual.some(tag=>["marble","polished","italy","thickness","veined","uniform"].includes(tag.id)));
+  const even = suggestVisualTags(patch([120,120,120]),taxonomy);
+  assert.deepEqual(even.map(tag=>tag.id),["grey","uniform"]);
+  assert.ok(even.every(tag=>tag.reason.includes("photo")));
 });

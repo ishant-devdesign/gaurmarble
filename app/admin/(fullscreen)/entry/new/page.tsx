@@ -278,7 +278,7 @@ export default function NewEntryPage() {
                 imageUrl={state.imageUrl}
                 serialValid={isSerialValid}
                 serialReadOnly={!!state.entryId}
-                photoAssist={<PhotoAssistPanel photo={state.imageFile} title={state.name} description={state.description} selectedTagIds={state.selectedTagIds} onApply={patch=>setState(previous=>({...previous,name:patch.title??previous.name,description:patch.description??previous.description,selectedTagIds:patch.tagIds?[...new Set([...previous.selectedTagIds,...patch.tagIds])]:previous.selectedTagIds,isDirty:true}))}/>}
+                photoAssist={<PhotoAssistPanel photo={state.imageFile} title={state.name} description={state.description} selectedTagIds={state.selectedTagIds} onApply={patch=>setState(previous=>({...previous,name:patch.title??previous.name,description:patch.description??previous.description,selectedTagIds:[...new Set([...previous.selectedTagIds,...(patch.tagIds??[])])].filter(id=>!patch.removeTagIds?.includes(id)),isDirty:true}))}/>}
                 serialChecking={serialChecking}
                 serialFormatValid={isSerialFormatValid}
                 onChangeSerial={(v) => {setIsSerialValid(false);setSerialChecking(true);setState((p) => ({ ...p, serialNumber: v, isDirty: true }));}}
