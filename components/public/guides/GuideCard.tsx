@@ -1,3 +1,4 @@
+import revealStyles from "@/components/ui/skeleton/Skeleton.module.css";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import type { Guide } from "@/lib/guides/types";
@@ -5,7 +6,7 @@ import { safeGuideImage } from "@/lib/guides/links";
 
 export function GuideCard({ guide, index }: { guide: Guide; index: number }) {
   const cover = guide.cover && safeGuideImage(guide.cover.src);
-  return <Link href={"/guides/" + encodeURIComponent(guide.slug)} className="group flex flex-col bg-white rounded-4xl p-6 md:p-8 gap-5 min-h-64 outline-offset-4 hover:bg-neutral-50 motion-safe:transition-colors">
+  return <Link href={"/guides/" + encodeURIComponent(guide.slug)} className={`${revealStyles.reveal} group flex flex-col bg-white rounded-4xl p-6 md:p-8 gap-5 min-h-64 outline-offset-4 hover:bg-neutral-50 motion-safe:transition-colors`} style={{animationDelay:`${Math.min(index,5)*35}ms`}}>
     {cover && (
       // eslint-disable-next-line @next/next/no-img-element -- owned approved guide image
       <img src={cover} alt={guide.cover?.alt ?? ""} loading="lazy" className="rounded-2xl aspect-[2/1] object-cover" />

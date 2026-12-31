@@ -1,4 +1,5 @@
 "use client";
+import { motion, useReducedMotion } from "framer-motion";
 
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2, X } from "lucide-react";
 import type { GuideBlock } from "@/lib/guides/types";
@@ -142,7 +143,8 @@ export function GuideBlockEditor({ block, index, count, onChange, onMove, onDupl
   block: GuideBlock; index: number; count: number; onChange: (block: GuideBlock) => void;
   onMove: (delta: number) => void; onDuplicate: () => void; onRemove: () => void;
 }) {
-  return <section className="rounded-3xl border border-badge-border p-3 sm:p-5 min-w-0 flex flex-col gap-4 bg-white">
+  const reduce=useReducedMotion();
+  return <motion.section layout={reduce?false:"position"} initial={reduce?false:{opacity:0,y:8,filter:"blur(3px)"}} animate={{opacity:1,y:0,filter:"blur(0px)"}} transition={{duration:reduce?0:.25,ease:[.22,1,.36,1]}} className="rounded-3xl border border-badge-border p-3 sm:p-5 min-w-0 flex flex-col gap-4 bg-white">
     <div className="flex items-center justify-between gap-2 flex-wrap">
       <div className="flex items-center gap-2 min-w-0"><span className="shrink-0 rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-medium text-neutral-700">{String(index + 1).padStart(2, "0")}</span><h3 className="text-lg font-medium">{BLOCK_NAMES[block.type]}</h3></div>
       <div className="flex items-center gap-1 shrink-0">
@@ -153,5 +155,5 @@ export function GuideBlockEditor({ block, index, count, onChange, onMove, onDupl
       </div>
     </div>
     <BlockContent block={block} onChange={onChange}/>
-  </section>;
+  </motion.section>;
 }
