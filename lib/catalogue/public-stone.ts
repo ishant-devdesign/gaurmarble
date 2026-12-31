@@ -6,6 +6,7 @@ export type PublicStone = {
   name: string;
   description: string | null;
   image_url: string | null;
+  photo_urls?: string[];
   updated_at: string | null;
   tags: { id: string; name: string; group: { name: string; icon: string } }[];
 };

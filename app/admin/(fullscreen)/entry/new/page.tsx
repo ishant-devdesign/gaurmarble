@@ -10,6 +10,8 @@ import StyledCheckbox from "@/components/ui/StyledCheckbox";
 import CatalogueSuccessTransition from "@/components/admin/catalogue/CatalogueSuccessTransition";
 import { catalogueReturnUrl, requireCatalogueMutation } from "@/lib/admin/catalogue-mutations";
 import StepDetails from "@/components/admin/catalogue/StepDetails";
+import {usePhotoGallery} from "@/components/admin/catalogue/usePhotoGallery";
+import type {GalleryPhoto} from "@/lib/catalogue/gallery";
 import StepTags from "@/components/admin/catalogue/StepTags";
 import EntryPreview from "@/components/admin/catalogue/EntryPreview";
 import CustomButton from "@/components/ui/CustomButton";
@@ -28,8 +30,6 @@ type EntryDraftState = {
   serialNumber: string;
   name: string;
   description: string;
-  imageFile: File | null;
-  imageUrl: string | null;
   selectedTagIds: string[];
   status: "draft" | "published" | null;
   isDirty: boolean;
@@ -49,18 +49,6 @@ async function createDraft(payload: {
     body: JSON.stringify(payload),
   });
   return requireCatalogueMutation(res, "create");
-}
-
-async function uploadImage(entryId: string, file: File) {
-  const formData = new FormData();
-  formData.append("entryId", entryId);
-  formData.append("image", file);
-
-  const res = await fetch("/api/admin/catalogue/image", {
-    method: "POST",
-    body: formData,
-  });
-  await requireCatalogueMutation(res, "image");
 }
 
 async function updateDetails(payload: {
@@ -108,6 +96,8 @@ async function publishEntry(entryId: string) {
 export default function NewEntryPage() {
   const router = useRouter();
   const showAlert = useAlert();
+  const gallery=usePhotoGallery();
+  const cover=gallery.primary;
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [tagGroups, setTagGroups] = useState<TagGroup[]>([]);
@@ -117,7 +107,7 @@ export default function NewEntryPage() {
   const [tagError, setTagError] = useState("");
   const [tagRetry, setTagRetry] = useState(0);
   const [tagsConfirmed, setTagsConfirmed] = useState(false);
-  const checkpoint = useRef<DraftCheckpoint<File>>({entryId:null,uploadedImage:null});
+  const checkpoint = useRef<DraftCheckpoint<GalleryPhoto[]>>({entryId:null,uploadedImage:null});
   const savingRef = useRef(false);
   const serialValidationTimeoutRef = useRef<number | null>(null);
   const [serialChecking, setSerialChecking] = useState(false);
@@ -131,8 +121,6 @@ export default function NewEntryPage() {
     serialNumber: "",
     name: "",
     description: "",
-    imageFile: null,
-    imageUrl: null,
     selectedTagIds: [],
     status: null,
     isDirty: false,
@@ -164,7 +152,6 @@ export default function NewEntryPage() {
     },350);
     return()=>{current=false;controller.abort();if(serialValidationTimeoutRef.current)clearTimeout(serialValidationTimeoutRef.current);};
   },[state.serialNumber]);
-  useEffect(()=>()=>{if(state.imageUrl?.startsWith("blob:"))URL.revokeObjectURL(state.imageUrl);},[state.imageUrl]);
 
   /* =========================
      Load tags (Step 2 only)
@@ -200,7 +187,7 @@ export default function NewEntryPage() {
     isSerialFormatValid &&
     isSerialValid && !serialChecking &&
     state.name.trim() &&
-    state.imageUrl;
+    cover?.url;
 
   /* =========================
      Resolve preview tags
@@ -228,18 +215,19 @@ export default function NewEntryPage() {
     savingRef.current=true;setSavingStep2(true);
     try {
       const details={serialNumber:state.serialNumber.trim(),name:state.name.trim(),description:state.description.trim()};
-      const publishedId = await publishDraft(checkpoint.current,details,state.imageFile,state.selectedTagIds,{
+      const publishedId = await publishDraft(checkpoint.current,details,gallery.photos,state.selectedTagIds,{
         create:async details=>(await createDraft(details)).draft.id,
         update:(entryId,details)=>updateDetails({entryId,...details}),
-        upload:uploadImage,
+        upload:async entryId=>{await gallery.save(entryId);},
         tags:(entryId,tagIds)=>saveTags({entryId,tagIds}),
         publish:publishEntry,
         onDraft:entryId=>setState(previous=>({...previous,entryId,status:"draft"})),
       });
       setState(previous=>({...previous,entryId:publishedId,status:"published",isDirty:false}));
       setStep(3);
-    }catch{
-      showAlert(checkpoint.current.entryId?"Your draft is saved. Retry publishing to finish this same entry.":"Could not create entry. Check the serial number and retry.","error");
+    }catch(error){
+      const detail=error instanceof Error?error.message:"Save failed";
+      showAlert(checkpoint.current.entryId?`Your draft is saved. ${detail}. Retry publishing to finish this same entry.`:"Could not create entry. Check the serial number and retry.","error");
     }finally{savingRef.current=false;setSavingStep2(false);}
   }
 
@@ -277,10 +265,10 @@ export default function NewEntryPage() {
                 serialNumber={state.serialNumber}
                 name={state.name}
                 description={state.description}
-                imageUrl={state.imageUrl}
+                imageUrl={cover?.url??null}
                 serialValid={isSerialValid}
                 serialReadOnly={!!state.entryId}
-                photoAssist={<PhotoAssistPanel photo={state.imageFile} title={state.name} description={state.description} selectedTagIds={state.selectedTagIds} onApply={patch=>setState(previous=>({...previous,name:patch.title??previous.name,description:patch.description??previous.description,selectedTagIds:[...new Set([...previous.selectedTagIds,...(patch.tagIds??[])])].filter(id=>!patch.removeTagIds?.includes(id)),isDirty:true}))}/>}
+                photoAssist={<PhotoAssistPanel photo={cover?.file??null} title={state.name} description={state.description} selectedTagIds={state.selectedTagIds} onApply={patch=>setState(previous=>({...previous,name:patch.title??previous.name,description:patch.description??previous.description,selectedTagIds:[...new Set([...previous.selectedTagIds,...(patch.tagIds??[])])].filter(id=>!patch.removeTagIds?.includes(id)),isDirty:true}))}/>}
                 serialChecking={serialChecking}
                 serialFormatValid={isSerialFormatValid}
                 onChangeSerial={(v) => {setIsSerialValid(false);setSerialChecking(true);setState((p) => ({ ...p, serialNumber: v, isDirty: true }));}}
@@ -290,14 +278,11 @@ export default function NewEntryPage() {
                 onChangeDescription={(v) =>
                   setState((p) => ({ ...p, description: v, isDirty: true }))
                 }
-                onSelectImage={(file) =>
-                  setState((p) => ({
-                    ...p,
-                    imageFile: file,
-                    imageUrl: URL.createObjectURL(file),
-                    isDirty: true,
-                  }))
-                }
+                galleryPhotos={gallery.photos}
+                onStarPhoto={key=>{gallery.star(key);setState(p=>({...p!,isDirty:true}));}}
+                onRemovePhoto={key=>{gallery.remove(key);setState(p=>({...p!,isDirty:true}));}}
+                onMovePhoto={(key,direction)=>{gallery.move(key,direction);setState(p=>({...p!,isDirty:true}));}}
+                onSelectImage={async file=>{await gallery.add(file);setState(p=>({...p!,isDirty:true}));}}
               />
               </div>
               <div data-entry-actions className="shrink-0 flex items-center justify-between gap-2 border-t border-input-border pt-2">
@@ -380,7 +365,7 @@ export default function NewEntryPage() {
                   serialNumber={state.serialNumber}
                   name={state.name}
                   description={state.description}
-                  imageUrl={state.imageUrl}
+                  imageUrl={cover?.url??null}
                   tags={resolvedPreviewTags}
                 />
                 </CatalogueSuccessTransition>
@@ -396,7 +381,7 @@ export default function NewEntryPage() {
                   serialNumber={state.serialNumber}
                   name={state.name}
                   description={state.description}
-                  imageUrl={state.imageUrl}
+                  imageUrl={cover?.url??null}
                   tags={resolvedPreviewTags}
                 />
               </div>

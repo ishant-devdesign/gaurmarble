@@ -1,5 +1,6 @@
 // Anonymous reader only. The published condition is enforced independently of RLS.
 import { createClient } from "@supabase/supabase-js";
+import { galleryBase,galleryUrls } from "@/lib/catalogue/gallery";
 import { stoneIdPattern, type PublicStone } from "@/lib/catalogue/public-stone";
 
 function reader() {
@@ -10,7 +11,7 @@ function reader() {
 const fields = "id,serial_number,name,description,image_url,updated_at,entry_tags(tags(id,name,tag_groups(name,icon)))" as const;
 
 type TagRow = { id: string; name: string; tag_groups: unknown };
-type StoneRow = Omit<PublicStone,"tags"> & { entry_tags?: unknown };
+type StoneRow = Omit<PublicStone,"tags"> & { entry_tags?: unknown;catalogue_entry_gallery?:unknown };
 function flatten(row: StoneRow): PublicStone {
   const tags: PublicStone["tags"] = [];
   if (Array.isArray(row.entry_tags)) for (const entry of row.entry_tags) {
@@ -18,11 +19,11 @@ function flatten(row: StoneRow): PublicStone {
     const group = Array.isArray(tag?.tag_groups) ? tag.tag_groups[0] : tag?.tag_groups;
     if (tag && group && typeof group.name === "string" && typeof group.icon === "string") tags.push({ id:tag.id,name:tag.name,group:{name:group.name,icon:group.icon} });
   }
-  return {id:row.id,serial_number:row.serial_number,name:row.name,description:row.description,image_url:row.image_url,updated_at:row.updated_at,tags};
+  return {id:row.id,serial_number:row.serial_number,name:row.name,description:row.description,image_url:row.image_url,updated_at:row.updated_at,photo_urls:galleryUrls(row.image_url,galleryBase(row).urls),tags};
 }
 export async function getPublishedStone(id: string): Promise<PublicStone | null> {
   if (!stoneIdPattern.test(id)) return null;
-  const {data,error} = await reader().from("catalogue_entries").select(fields).eq("status","published").eq("id",id).maybeSingle();
+  const {data,error} = await reader().from("catalogue_entries").select(fields+",catalogue_entry_gallery(photo_urls)").eq("status","published").eq("id",id).maybeSingle();
   if (error) throw new Error("Stone catalogue temporarily unavailable");
   return data ? flatten(data as unknown as StoneRow) : null;
 }

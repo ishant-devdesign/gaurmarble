@@ -32,6 +32,8 @@ import React, {
 import { motion, AnimatePresence } from "framer-motion";
 import SharedSlider from "./SharedSlider";
 import Tooltip from "@/components/ui/Tooltip";
+import GalleryPhotoControls from "./GalleryPhotoControls";
+import {MAX_STONE_PHOTOS,type GalleryPhoto} from "@/lib/catalogue/gallery";
 
 export type StepDetailsProps = {
   serialNumber: string;
@@ -42,7 +44,11 @@ export type StepDetailsProps = {
   onChangeSerial: (v: string) => void;
   onChangeName: (v: string) => void;
   onChangeDescription: (v: string) => void;
-  onSelectImage: (file: File) => void;
+  onSelectImage: (file: File) => void | Promise<void>;
+  galleryPhotos?: GalleryPhoto[];
+  onStarPhoto?: (key:string)=>void;
+  onRemovePhoto?: (key:string)=>void;
+  onMovePhoto?: (key:string,direction:-1|1)=>void;
 
   serialValid?: boolean;
   serialChecking?: boolean;
@@ -92,6 +98,7 @@ export default function StepDetails({
   onChangeName,
   onChangeDescription,
   onSelectImage,
+  galleryPhotos, onStarPhoto, onRemovePhoto, onMovePhoto,
   serialValid = false,
   serialChecking = false,
   serialFormatValid = true,
@@ -112,6 +119,9 @@ export default function StepDetails({
 
   // Editor states
   const [editingFile, setEditingFile] = useState<File | null>(null);
+  const photoQueue=useRef<File[]>([]);
+  const [queuedCount,setQueuedCount]=useState(0);
+  const atPhotoLimit=(galleryPhotos?.length??0)>=MAX_STONE_PHOTOS;
   const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
   const cachedImgRef = useRef<HTMLImageElement | null>(null);
 
@@ -155,6 +165,7 @@ export default function StepDetails({
 
   /* ---------------- File validation ---------------- */
   function validateFile(file: File) {
+    if(file.size>30*1024*1024)return "Choose a photo smaller than 30 MB.";
     if (!["image/png", "image/jpeg"].includes(file.type)) {
       return "Only PNG and JPG images are allowed.";
     }
@@ -287,13 +298,17 @@ export default function StepDetails({
 
   /* ---------------- File flow ---------------- */
   function handleFiles(files: FileList | null) {
-    if (processingRef.current || !files || files.length === 0) return;
-    const file = files[0];
-    const validationError = validateFile(file);
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
+    if (processingRef.current || editingFile || !files || files.length === 0) return;
+    const available=galleryPhotos?MAX_STONE_PHOTOS-galleryPhotos.length:1;
+    if(files.length>available){setError(`Choose up to ${available} more photo${available===1?'':'s'}.`);return;}
+    const chosen=Array.from(files);
+    const invalid=chosen.map(validateFile).find(Boolean);
+    if(invalid){setError(invalid);return;}
+    photoQueue.current=chosen.slice(1);setQueuedCount(photoQueue.current.length);
+    editPhoto(chosen[0]);
+  }
+  function editPhoto(file:File) {
+    if(previewObjectUrl)URL.revokeObjectURL(previewObjectUrl);
     setError(null);
     setEditingFile(file);
     setAdvancedTools(false);
@@ -312,6 +327,7 @@ export default function StepDetails({
 
   function closePhotoEditor() {
     if(processingRef.current)return;
+    photoQueue.current=[];setQueuedCount(0);
     setEditingFile(null);
     if(previewObjectUrl){URL.revokeObjectURL(previewObjectUrl);setPreviewObjectUrl(null);}
     panRef.current={x:0,y:0};setPan({x:0,y:0});cachedImgRef.current=null;
@@ -361,19 +377,19 @@ export default function StepDetails({
       );
       if (!finalFile) throw new Error("Compression failed");
 
-      onSelectImage(finalFile);
-
-      // update preview to compressed image
-      const newUrl = URL.createObjectURL(finalFile);
+      if(finalFile.size>MAX_SIZE_BYTES)throw new Error("Photo could not be compressed below 1 MB");
+      await onSelectImage(finalFile);
+      // The parent owns committed local previews and their lifetime.
+      const next=photoQueue.current.shift();setQueuedCount(photoQueue.current.length);
+      if(next){editPhoto(next);return;}
       if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
-      setPreviewObjectUrl(newUrl);
-
+      setPreviewObjectUrl(null);
       setEditingFile(null);
       panRef.current = { x: 0, y: 0 };
       setPan({ x: 0, y: 0 });
     } catch (err) {
       console.error("save editor failed", err);
-      setError("Failed to process image.");
+      setError(err instanceof Error?err.message:"Failed to process image.");
     } finally {
       processingRef.current=false;
       setUploading(false);
@@ -501,7 +517,7 @@ export default function StepDetails({
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("drop", onDrop);
     };
-  }, []);
+  }, [editingFile,galleryPhotos,previewObjectUrl]);
 
   /* ---------------- Pointer panning with requestAnimationFrame ---------------- */
   useEffect(() => {
@@ -762,8 +778,8 @@ export default function StepDetails({
 
         {/* Image */}
         <div className="flex flex-col gap-2">
-          <h2 className="text-base font-medium">Stone photo <span className="font-normal text-neutral-500">(required)</span></h2>
-          <p className="text-sm text-neutral-600">Take a clear photo of the stone face, or choose one already on your phone.</p>
+          <h2 className="text-base font-medium">{galleryPhotos?"Stone photos":"Stone photo"} <span className="font-normal text-neutral-500">(required)</span></h2>
+          <p className="text-sm text-neutral-600">{galleryPhotos?"Add up to six views of the stone. Choose the starred cover for the catalogue card.":"Take a clear photo of the stone face, or choose one already on your phone."}</p>
 
           {error && (
             <div className="text-sm text-red-600 flex items-center gap-1">
@@ -774,15 +790,11 @@ export default function StepDetails({
 
           <div className="flex gap-2 items-center min-w-0 h-32 sm:h-40">
             <div className="relative shrink-0 h-24 sm:h-full aspect-square rounded-3xl border border-badge-border bg-gray-50 flex items-center justify-center overflow-hidden">
-              {previewObjectUrl || imageUrl ? (
+              {imageUrl ? (
                 <img
-                  src={previewObjectUrl ?? imageUrl ?? "/image-placeholder.svg"}
+                  src={imageUrl}
                   alt={name ? `${name} image` : "Entry image"}
                   className="absolute inset-0 w-full h-full object-cover"
-                  style={{
-                    filter: `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})`,
-                    transform: `${flipH ? "scaleX(-1)" : ""} ${flipV ? "scaleY(-1)" : ""}`,
-                  }}
                 />
               ) : (
                 <div className="text-gray-400 flex flex-col items-center gap-1">
@@ -810,14 +822,14 @@ export default function StepDetails({
             </div>
 
             <div className="lg:hidden min-w-0 flex-1 flex flex-col gap-2 justify-center h-full">
-              <button type="button" disabled={uploading} className="min-h-12 w-full rounded-2xl bg-black text-white px-3 py-2 text-base font-medium flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-accent" onClick={()=>cameraRef.current?.click()}><Camera size={20} className="shrink-0"/>Take photo</button>
-              <button type="button" disabled={uploading} className="min-h-12 w-full rounded-2xl border border-badge-border bg-input-background px-3 py-2 text-base font-medium flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-accent" aria-label="Choose photo from gallery" onClick={()=>inputRef.current?.click()}><ImageIcon size={20} className="shrink-0"/>Gallery</button>
+              <button type="button" disabled={uploading||atPhotoLimit} className="min-h-12 w-full rounded-2xl bg-black text-white px-3 py-2 text-base font-medium flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-accent" onClick={()=>cameraRef.current?.click()}><Camera size={20} className="shrink-0"/>Take photo</button>
+              <button type="button" disabled={uploading||atPhotoLimit} className="min-h-12 w-full rounded-2xl border border-badge-border bg-input-background px-3 py-2 text-base font-medium flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-accent" aria-label="Choose photo from gallery" onClick={()=>inputRef.current?.click()}><ImageIcon size={20} className="shrink-0"/>Gallery</button>
             </div>
             <div
               className={`hidden lg:block flex-1 h-full min-w-0 rounded-3xl border-2 border-dashed p-2 sm:p-4 cursor-pointer ${
                 isDragging ? "border-black bg-gray-100" : "border-input-border"
               }`}
-              onClick={() => inputRef.current?.click()}
+              onClick={() => !atPhotoLimit&&inputRef.current?.click()}
               onDragEnter={(e) => {
                 e.preventDefault();
                 dragCounter.current += 1;
@@ -832,16 +844,16 @@ export default function StepDetails({
                 e.preventDefault();
               }}
               onDrop={(e) => {
-                e.preventDefault();
+                e.preventDefault(); e.stopPropagation(); setFullScreenDragging(false);
                 dragCounter.current = 0;
                 setIsDragging(false);
                 if (e.dataTransfer?.files) handleFiles(e.dataTransfer.files);
               }}
               role="button"
-              aria-label="Choose or drop stone image"
+              aria-label="Choose or drop stone image" aria-disabled={atPhotoLimit}
               tabIndex={0}
               onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inputRef.current?.click(); }
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if(!atPhotoLimit)inputRef.current?.click(); }
               }}
             >
               <div className="flex flex-col items-center justify-center h-full gap-2">
@@ -855,11 +867,13 @@ export default function StepDetails({
           <input
             ref={inputRef}
             type="file"
+            multiple={!!galleryPhotos}
             accept="image/png,image/jpeg"
             className="hidden"
             onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }}
           />
           <input ref={cameraRef} type="file" accept="image/png,image/jpeg" capture="environment" className="hidden" onChange={(e)=>{handleFiles(e.target.files);e.target.value="";}} />
+          {galleryPhotos&&onStarPhoto&&onRemovePhoto&&onMovePhoto&&<GalleryPhotoControls photos={galleryPhotos} onStar={onStarPhoto} onRemove={onRemovePhoto} onMove={onMovePhoto} busy={uploading}/>}
 
         </div>
         {photoAssist}
@@ -1169,6 +1183,7 @@ export default function StepDetails({
                 </div>
               </div>
               </div>
+              {queuedCount>0&&<p role="status" className="shrink-0 text-sm text-neutral-600 px-2">{queuedCount} more photo{queuedCount===1?"":"s"} to review. Save each crop to continue.</p>}
               {error&&<p role="alert" className="shrink-0 text-sm text-red-700 px-2">{error}</p>}
               {uploading&&<p role="status" className="shrink-0 text-sm text-neutral-600 px-2">Preparing photo… {compressProgress}%</p>}
               <div className="shrink-0 flex items-center justify-end gap-2 border-t border-badge-border pt-2">

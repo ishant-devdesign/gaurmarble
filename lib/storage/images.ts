@@ -39,7 +39,7 @@ export async function uploadEntryImage(
  * Replace entry image safely
  * - upload new
  * - update DB
- * - delete old
+ * - retain old object (possibly still referenced by a published guide)
  */
 export async function replaceEntryImage(entryId: string, newFile: File) {
   const supabase = await createSupabaseServerClient();
@@ -47,7 +47,7 @@ export async function replaceEntryImage(entryId: string, newFile: File) {
   // 1️⃣ Fetch current image
   const { data: entry, error: fetchError } = await supabase
     .from("catalogue_entries")
-    .select("image_url")
+    .select("image_url,catalogue_entry_gallery(photo_urls)")
     .eq("id", entryId)
     .single();
 
@@ -55,7 +55,10 @@ export async function replaceEntryImage(entryId: string, newFile: File) {
     throw fetchError;
   }
 
-  const oldImageUrl = entry?.image_url ?? null;
+  const existingGallery=entry?.catalogue_entry_gallery;
+  if (Array.isArray(existingGallery)?existingGallery.length>0:!!existingGallery) {
+    throw new Error("Gallery editor refresh required");
+  }
 
   // 2️⃣ Upload new image
   const newImageUrl = await uploadEntryImage(entryId, newFile);
@@ -73,10 +76,7 @@ export async function replaceEntryImage(entryId: string, newFile: File) {
     throw updateError;
   }
 
-  // 4️⃣ Delete old image (best effort)
-  if (oldImageUrl) {
-    await deleteImageByUrl(oldImageUrl);
-  }
+  // Retain old objects; removal from a gallery is a reference change, not a destructive storage operation.
 
   return newImageUrl;
 }

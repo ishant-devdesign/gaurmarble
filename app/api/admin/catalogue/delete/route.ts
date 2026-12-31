@@ -2,7 +2,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { deleteImageByUrl } from "@/lib/storage/images";
 
 export async function POST(req: Request) {
   try {
@@ -15,10 +14,10 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing entryId" }, { status: 400 });
     }
 
-    // 1️⃣ Fetch entry to get image_url
+    // Confirm entry exists. The database cascades gallery metadata.
     const { data: entry, error: fetchError } = await supabase
       .from("catalogue_entries")
-      .select("id, image_url")
+      .select("id")
       .eq("id", entryId)
       .single();
 
@@ -26,20 +25,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Entry not found" }, { status: 404 });
     }
 
-    // 2️⃣ Delete image (best effort, same philosophy as replaceEntryImage)
-    if (entry.image_url) {
-      try {
-        await deleteImageByUrl(entry.image_url);
-      } catch (err) {
-        console.error("Image delete failed:", err);
-        // We STOP here to avoid orphan DB deletes
-        return NextResponse.json(
-          { error: "Failed to delete image" },
-          { status: 500 }
-        );
-      }
-    }
-
+    // Retain storage objects. Published guides may still reference a photo and
+    // a failed DB delete must never destroy the entry's image. Storage cleanup
+    // is an independent reviewed operation, not part of catalogue deletion.
     // 3️⃣ Delete DB row (entry_tags cascade automatically)
     const { error: deleteError } = await supabase
       .from("catalogue_entries")
