@@ -87,3 +87,21 @@ body {
 .simplebar-track {
   background: transparent;
 }
+
+/* Native and custom scrollbars: thumb only, with a transparent track. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+.scrollbar-black, .scrollbar-black * {
+  --scrollbar-thumb: rgba(255, 255, 255, .42);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, .65);
+}
+*::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+*::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

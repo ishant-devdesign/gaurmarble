@@ -1,3 +1,5 @@
+import { business } from "@/lib/business";
+import Link from "next/link";
 import { CookieSettingsButton } from "@/components/analytics/AnalyticsConsent";
 
 export default function Footer() {
@@ -11,17 +13,19 @@ export default function Footer() {
         </div>
 
         <div className="text-xl md:text-3xl lg:text-4xl xl:text-5xl text-black flex flex-col font-thin justify-between gap-6 w-full">
-          <div className="w-full">
-            <p><a href="mailto:marble_gaur@gmail.com" data-gaur-contact="email" className="hover:underline">marble_gaur@gmail.com</a></p>
-            <p><a href="tel:+919810152115" data-gaur-contact="phone" className="hover:underline">+91 98101 52115</a></p>
+          <div className="w-full break-words">
+            <p><a href={"mailto:"+business.email} data-gaur-contact="email" className="hover:underline">{business.email}</a></p>
+            <p><a href={"tel:"+business.phone} data-gaur-contact="phone" className="hover:underline">{business.displayPhone}</a></p>
           </div>
+          <p className="text-base"><a href={business.mapsUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">{business.locality}</a></p>
+          <nav aria-label="Explore" className="flex flex-wrap gap-x-5 gap-y-2 text-base font-medium"><Link href="/catalogue" className="hover:underline">Catalogue</Link><Link href="/guides" className="hover:underline">Stone guides</Link><Link href="/legacy" className="hover:underline">Legacy</Link><Link href="/contact" className="hover:underline">Contact & directions</Link></nav>
           <p className="text-2xl text-neutral-600 font-medium">
             Timeless stone. Crafted by nature, perfected by us.
           </p>
         </div>
       </div>
-      <div className="flex md:gap-4 justify-between items-center leading-none text-lg max-w-6xl mx-auto text-neutral-600 w-full">
-        <span>Terms</span>
+      <div className="flex flex-wrap gap-2 md:gap-4 justify-between items-center leading-none text-sm md:text-lg max-w-6xl mx-auto text-neutral-600 w-full">
+        <Link href="/catalogue-information" className="hover:underline">Catalogue notes</Link>
         <svg
           width="16"
           height="16"
@@ -34,7 +38,7 @@ export default function Footer() {
             fill="black"
           />
         </svg>
-        <span>Privacy</span>
+        <Link href="/privacy" className="hover:underline">Privacy</Link>
         <svg
           width="16"
           height="16"

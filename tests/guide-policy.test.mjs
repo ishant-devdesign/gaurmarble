@@ -1,0 +1,98 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+const modulePath = process.env.GAUR_PGLITE_MODULE;
+const sql = name => readFile(new URL(`../supabase/migrations-review/${name}`,import.meta.url),"utf8");
+const uuid = n => `00000000-0000-0000-0000-${String(n).padStart(12,"0")}`;
+test("guide CMS additive migration: drafts private, direct writes denied, guarded save and unpublish preserve slug", {skip:!modulePath}, async()=>{
+  const {PGlite}=await import(modulePath);
+  const db=new PGlite();
+  const admin=uuid(1),user=uuid(2),session=uuid(11),outsiderSession=uuid(12);
+  const q=async(text,params=[]) => (await db.query(text,params)).rows;
+  async function identity(role,sub="",email="",sid=""){
+    await db.exec("reset role");
+    await db.query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claims',$2,false)",[sub,JSON.stringify({email,session_id:sid})]);
+    await db.exec(`set role ${role}`);
+  }
+  const draft={title:"Draft guide",slug:"draft-guide",excerpt:"",category:"",blocks:[{type:"paragraph",text:""}],cover:null,sources:[],relatedSlugs:[],status:"draft"};
+  const live={...draft,excerpt:"Stone basics",category:"Material selection",blocks:[{type:"paragraph",text:"Useful article"},{type:"stepper",items:[{title:"Measure",text:"Start"}]},{type:"video",src:"https://example.invalid/catalogue/demo.mp4",title:"Demo",caption:"Text alternative"}],status:"published"};
+  const save=async(document,id=null,revision=null,actor=admin,sid=session,email="admin@example.invalid")=>(await q("select public.gaur_save_guide($1,$2,$3,$4,$5,$6::jsonb) as guide",[sid,actor,email,id,revision,JSON.stringify(document)]))[0].guide;
+  const select="select id,slug,title,excerpt,category,blocks,cover,sources,related_slugs,status,published_at,updated_at from public.guides order by slug";
+  try{
+    await db.exec(`
+      create role anon;create role authenticated;create role service_role bypassrls;
+      create schema auth;create schema gaur_security;
+      grant usage on schema public,auth,gaur_security to anon,authenticated,service_role;
+      create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+      create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
+      create table auth.users(id uuid primary key);
+      create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id),created_at timestamptz not null default now());
+      create table public.admin_emails(id uuid default gen_random_uuid(),email text unique not null);
+      alter table public.admin_emails enable row level security;grant select on public.admin_emails to authenticated;
+      insert into auth.users values('${admin}'),('${user}');
+      insert into auth.sessions(id,user_id) values('${session}','${admin}'),('${outsiderSession}','${user}');
+      insert into public.admin_emails(email) values('admin@example.invalid');
+      create function gaur_security.is_admin() returns boolean language sql stable as $$select false$$;
+    `);
+    await db.exec(await sql("05_admin_sessions_additive.sql"));
+    await db.exec(await sql("06_session_policy_activation.sql"));
+    await db.exec(await sql("09_guides.sql"));
+    await identity("service_role");
+    await assert.rejects(save(draft),/Session ended|not authorized/);
+    assert.equal((await q("select public.gaur_record_admin_session($1,$2,$3,'Computer','Chrome','Windows',null,null,null,null) as active",[session,admin,"admin@example.invalid"]))[0].active,true);
+    const saved=await save(draft);
+    assert.equal(saved.status,"draft");assert.equal(saved.published_at,null);
+    await assert.rejects(q("insert into public.guides(slug,title) values('other','Other')"),/permission denied/);
+    await identity("anon");
+    assert.equal((await q(select)).length,0);
+    await assert.rejects(q("select created_at from public.guides"),/permission denied/);
+    await assert.rejects(q("insert into public.guides(slug,title) values('bad','Bad')"),/permission denied/);
+    await assert.rejects(save(live,saved.id,saved.updated_at),/permission denied/);
+    await identity("authenticated",user,"outsider@example.invalid",outsiderSession);
+    assert.equal((await q(select)).length,0);
+    await assert.rejects(q("update public.guides set title='Tampered'"),/permission denied/);
+    await identity("authenticated",admin,"admin@example.invalid",session);
+    assert.equal((await q(select)).length,1);
+    await assert.rejects(q("update public.guides set status='published'"),/permission denied/);
+    await assert.rejects(save(live,saved.id,saved.updated_at),/permission denied/);
+    await identity("service_role");
+    await assert.rejects(save({...draft,blocks:[{type:"code",source:"bad"}]}),/check constraint/);
+    const published=await save(live,saved.id,saved.updated_at);
+    assert.equal(published.status,"published");assert.ok(published.published_at);
+    assert.equal(await save(live,saved.id,saved.updated_at),null,"stale revision fails");
+    await assert.rejects(save({...live,slug:"changed-url"},published.id,published.updated_at),/slug cannot be changed/);
+    await assert.rejects(save(live),/duplicate key/);
+    await identity("anon");
+    assert.equal((await q(select)).length,1);
+    await identity("authenticated",user,"outsider@example.invalid",outsiderSession);
+    assert.equal((await q(select)).length,1);
+    await identity("service_role");
+    const unpublished=await save({...live,status:"draft"},published.id,published.updated_at);
+    assert.equal(unpublished.status,"draft");
+    assert.equal(unpublished.published_at,published.published_at);
+    await identity("anon");assert.equal((await q(select)).length,0);
+    await identity("service_role");
+    assert.equal((await q("select public.gaur_end_admin_session($1,$2,$1,true) as ended",[session,admin]))[0].ended,true);
+    await assert.rejects(save(live,unpublished.id,unpublished.updated_at),/not authorized|Session ended/);
+    await identity("authenticated",admin,"admin@example.invalid",session);
+    assert.equal((await q(select)).length,0,"revoked admin loses draft SELECT");
+    // Seed migration preserves live starter content, uses real editable rows,
+    // and is idempotent; apply it only inside this synthetic database.
+    await db.exec("reset role");
+    await db.exec(await sql("10_seed_guides.sql"));
+    await db.exec(await sql("10_seed_guides.sql"));
+    const freshSession=uuid(13);
+    await q("insert into auth.sessions(id,user_id) values($1,$2)",[freshSession,admin]);
+    await identity("anon");
+    const seeded=await q(select);
+    assert.equal(seeded.length,5);
+    const first=seeded[0];
+    await identity("service_role");
+    assert.equal((await q("select public.gaur_record_admin_session($1,$2,$3,'Computer','Chrome','Windows',null,null,null,null) as active",[freshSession,admin,"admin@example.invalid"]))[0].active,true);
+    const edited=await save({title:first.title,slug:first.slug,excerpt:"Edited seed excerpt",category:first.category,status:"published",blocks:first.blocks,cover:first.cover,sources:first.sources,relatedSlugs:first.related_slugs},first.id,first.updated_at,admin,freshSession);
+    assert.equal(edited.excerpt,"Edited seed excerpt");
+    assert.equal(+new Date(edited.published_at),+new Date(first.published_at));
+    await identity("anon");
+    assert.equal((await q(select)).length,5);
+  }finally{await db.close();}
+});

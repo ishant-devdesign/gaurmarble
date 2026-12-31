@@ -280,7 +280,7 @@ export default function AdminAuthPage() {
       <div
         className="hidden md:flex items-end justify-start p-10 text-white w-full flex-1 h-full rounded-3xl"
         style={{
-          backgroundImage: "url('/blackmarble.png')",
+          backgroundImage: "url('/blackmarble-optimized.webp')",
           backgroundSize: "cover",
           backgroundPosition: "center",
         }}

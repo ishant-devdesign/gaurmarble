@@ -23,13 +23,13 @@ export default function HomeHero() {
           </h1>
           <div className="flex flex-col gap-6">
             <div className="text-xl">
-              We at Gaur Marble and Granite curate the earth's finest marble,
-              bridging the gap between raw geological power and refined
-              architectural elegance.
+              Gaur Marble & Granite brings natural stone to architectural
+              projects from the Marble Market in Sector 21C, Faridabad.
+              Explore marble and granite by colour, finish and application.
             </div>
             <CustomButton
               className="self-end"
-              onClick={() => (window.location.href = "/catalogue")}
+              href="/catalogue"
             >
               Explore Catalogue
             </CustomButton>
@@ -59,7 +59,7 @@ export default function HomeHero() {
                 className="flex-1 flex rounded-full relative"
                 style={{
                   backgroundImage:
-                    "url('https://images.stockcake.com/public/1/3/6/13632d00-b14f-48b2-bda2-f06544a008e0_large/golden-marble-waves-stockcake.jpg')",
+                    "url('/hero-stone-warm.webp')",
                   backgroundSize: "cover",
                   backgroundPosition: "center",
                 }}
@@ -68,7 +68,7 @@ export default function HomeHero() {
                 className="flex-1 flex rounded-full relative"
                 style={{
                   backgroundImage:
-                    "url('https://media.istockphoto.com/id/1162167657/photo/hand-painted-background-with-mixed-liquid-blue-and-golden-paints-abstract-fluid-acrylic.jpg?s=612x612&w=0&k=20&c=DiYltrxEBUFjhhltHriX4WVPRxiPqgQhTBC5R7_C6Ik=')",
+                    "url('/hero-stone-light.webp')",
                   backgroundSize: "cover",
                   backgroundPosition: "center",
                 }}
@@ -77,7 +77,7 @@ export default function HomeHero() {
                 className="flex-1 flex rounded-full relative"
                 style={{
                   backgroundImage:
-                    "url('https://cdn.msisurfaces.com/images/colornames/fantasy-black-marble.jpg')",
+                    "url('/hero-stone-dark.webp')",
                   backgroundSize: "cover",
                   backgroundPosition: "center",
                 }}
@@ -86,7 +86,7 @@ export default function HomeHero() {
             <div
               className="flex-1 flex rounded-4xl relative"
               style={{
-                backgroundImage: "url('/herohand.png')",
+                backgroundImage: "url('/herohand-optimized.webp')",
                 backgroundSize: "cover",
                 backgroundPosition: "center",
               }}

@@ -31,8 +31,9 @@ export default function AnalyticsConsent() {
       if (!event.isTrusted || !(event.target instanceof Element)) return;
       const anchor = event.target.closest<HTMLAnchorElement>("a[data-gaur-contact]");
       const method = anchor?.dataset.gaurContact;
+      const placement=anchor?.dataset.gaurContactPlacement==="inquire"?"inquire":"footer";
       if (method === "email" || method === "phone")
-        trackAnalytics("contact_click", { contact_method: method, contact_placement: "footer" });
+        trackAnalytics("contact_click", { contact_method: method, contact_placement: placement });
     };
     refresh();
     window.addEventListener(CONSENT_CHANGE, refresh);

@@ -1,9 +1,12 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArchiveRestore, Inbox, Mail, MailOpen, RefreshCw, Search, Trash2, X, Phone } from "lucide-react";
+import revealStyles from "@/components/ui/skeleton/Skeleton.module.css";
+import StyledCheckbox from "@/components/ui/StyledCheckbox";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { useAlert } from "@/components/ui/AlertProvider";
 import { MessageRowSkeleton } from "@/components/admin/messages/MessageRowSkeleton";
+import WhatsAppInquiryShare from "@/components/admin/messages/WhatsAppInquiryShare";
 import NotificationMailActions from "@/components/admin/messages/NotificationMailActions";
 import { createSupabaseClient } from "@/lib/supabase/client";
 import { actionLabel, eligible, inboxViews, matchesView, mergeRows, type InboxAction, type InboxView } from "@/lib/admin/inbox";
@@ -182,15 +185,15 @@ export default function MessagesClient() {
         <label className="relative"><span className="sr-only">Search inquiries</span><input value={search} maxLength={200} disabled={busy} onChange={e=>changeSearch(e.target.value)} placeholder="Search name, email or message" className="w-full border border-input-border bg-input-background rounded-full px-4 py-3 pr-10 focus-visible:outline-2 focus-visible:outline-accent"/><Search size={18} className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none"/></label>
         <div className="border border-badge-border bg-white rounded-3xl flex flex-col min-h-0 flex-1 overflow-hidden">
           <div className="flex gap-2 flex-wrap items-center border-b border-badge-border p-3">
-            <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={all} disabled={!rows.length||loading||busy} ref={node=>{if(node)node.indeterminate=selectedRows.length>0&&!all;}} onChange={()=>setSelected(all?new Set():new Set(rows.slice(0,100).map(row=>row.id)))} className="accent-black w-4 h-4"/>{selectedRows.length?`${selectedRows.length} selected`:rows.length>100?"Select first 100":"Select all"}</label>
+            <label className="flex gap-2 items-center text-sm"><StyledCheckbox checked={all} disabled={!rows.length||loading||busy} indeterminate={selectedRows.length>0&&!all} onChange={()=>setSelected(all?new Set():new Set(rows.slice(0,100).map(row=>row.id)))}/>{selectedRows.length?`${selectedRows.length} selected`:rows.length>100?"Select first 100":"Select all"}</label>
             {!!selectedRows.length&&<><button className={pill} onClick={()=>setSelected(new Set())}>Clear</button>{actions[view].map(action=><button key={action} onClick={()=>request(action,selectedRows)} disabled={busy||!selectedRows.some(row=>eligible(row,action))} className={`${pill} ${action.includes("delete")?"text-rose-600":""}`}>{actionLabel(action)}</button>)}</>}
           </div>
           <div className="flex-1 overflow-y-auto">
             {loading&&!rows.length&&<div className="p-2 space-y-2">{Array.from({length:5},(_,i)=><MessageRowSkeleton key={i}/>)}</div>}
             {error&&<div role="alert" className="p-6 text-center flex flex-col gap-3 items-center">{error}<button className={pill} onClick={()=>void load(rows.length>0)}>Retry</button></div>}
             {!loading&&!error&&!rows.length&&<div className="p-8 text-center flex flex-col items-center gap-4"><img src={view==="bin"?"/empty-bin.svg":"/no-messages.svg"} alt="" className="max-h-36"/><p>{search.trim()?"No matching inquiries. Try another search.":emptyText[view]}</p>{search&&<button className={pill} onClick={()=>changeSearch("")}>Clear search</button>}</div>}
-            {rows.map(row=><div key={row.id} className={`flex items-center gap-3 border-b border-badge-border p-3 ${detail?.id===row.id?"bg-input-background":"hover:bg-gray-50"}`}>
-              <input type="checkbox" aria-label={`Select inquiry from ${row.name}`} checked={selected.has(row.id)} disabled={busy||(!selected.has(row.id)&&selectedRows.length>=100)} onChange={()=>toggle(row.id)} className="accent-black w-4 h-4 shrink-0"/>
+            {rows.map((row,index)=><div key={row.id} style={{animationDelay:`${Math.min(index,5)*20}ms`}} className={`${revealStyles.reveal} flex items-center gap-3 border-b border-badge-border p-3 ${detail?.id===row.id?"bg-input-background":"hover:bg-gray-50"}`}>
+              <StyledCheckbox aria-label={`Select inquiry from ${row.name}`} checked={selected.has(row.id)} disabled={busy||(!selected.has(row.id)&&selectedRows.length>=100)} onChange={()=>toggle(row.id)}/>
               <button type="button" aria-current={detail?.id===row.id?"true":undefined} onClick={event=>open(row,event)} className="flex-1 min-w-0 text-left rounded-lg focus-visible:outline-2 focus-visible:outline-accent">
                 <span className="flex justify-between gap-2 items-center"><span className={`truncate ${row.status==="new"?"font-semibold":"font-medium"}`}>{row.status==="new"&&<span className="inline-block w-2 h-2 rounded-full bg-accent mr-2"/>}{row.name}</span><time dateTime={row.created_at} className="text-xs shrink-0 opacity-60">{new Date(row.created_at).toLocaleDateString()}</time></span>
                 <span className="block text-xs truncate opacity-70">{row.email}</span>
@@ -203,12 +206,13 @@ export default function MessagesClient() {
       </div>
       <div className={`${detail?"fixed inset-x-3 top-22 bottom-3 z-40 flex md:static md:flex-1":"hidden md:flex md:flex-1"} flex-col min-w-0 rounded-3xl border border-badge-border bg-white overflow-hidden`}>
         {detail?<><header className="flex justify-between items-center border-b border-badge-border p-4"><span className="text-sm font-medium">Inquiry details</span><button ref={detailClose} aria-label="Close inquiry" onClick={closeDetail} className={pill}><X size={18}/></button></header>
-          <div className="overflow-y-auto flex-1 p-4 md:p-6 space-y-5">
+          <div key={detail.id} className={`${revealStyles.reveal} overflow-y-auto flex-1 p-4 md:p-6 space-y-5`}>
             <div><h2 className="text-3xl md:text-4xl font-light break-words">{detail.name}</h2><time className="text-sm opacity-70" dateTime={detail.created_at}>{new Date(detail.created_at).toLocaleString()}</time></div>
             <div className="flex flex-wrap gap-2"><span className={`${pill} flex gap-2 items-center break-all select-all`}><Mail size={16}/>{detail.email}</span>{detail.phone&&<a className={`${pill} flex gap-2 items-center`} href={`tel:${detail.phone}`}><Phone size={16}/>{detail.phone}</a>}</div>
             <div className="flex flex-wrap gap-2">{actions[detail.deleted_at?"bin":detail.status==="archived"?"archived":"inbox"].filter(action=>eligible(detail,action)).map(action=><button key={action} disabled={busy} className={`${pill} ${action.includes("delete")?"text-rose-600":""}`} onClick={()=>request(action,[detail])}>{actionLabel(action)}</button>)}</div>
             {!!detail.quote_items?.length&&<section className="space-y-2"><h3 className="text-xl font-medium">Quote request · {detail.quote_items.length} stones</h3>{detail.quote_items.map(item=><div key={item.id} className="rounded-2xl border border-badge-border bg-input-background p-4 break-words"><p className="font-medium">{item.name} <span className="opacity-70">#{item.serial_number}</span></p>{item.quantity&&<p className="text-sm">Quantity / size: {item.quantity}</p>}{item.notes&&<p className="text-sm">Notes: {item.notes}</p>}</div>)}</section>}
             {detail.notification_status&&<p className="text-sm rounded-2xl bg-input-background p-3">Email notification: {detail.notification_status==="sent"?"Sent":detail.notification_status==="admin_sent"?"Team notified; customer confirmation incomplete":detail.notification_status==="failed"?"Delivery failed; inquiry safely saved":"Pending"}</p>}
+            <WhatsAppInquiryShare key={`share-${detail.id}`} inquiry={detail}/>
             <NotificationMailActions key={detail.id} email={detail.email} name={detail.name} quoteCount={detail.quote_items?.length??0} status={detail.notification_status} messageId={detail.notification_message_id} provider={detail.notification_mailbox_provider} />
             <section className="border-t border-badge-border pt-4"><h3 className="text-lg font-medium mb-2">Message / project notes</h3><p className="whitespace-pre-wrap break-words">{detail.message||"No additional notes."}</p></section>
           </div></>:<div className="flex flex-1 flex-col items-center justify-center gap-6 text-center p-8"><img src="/no-detail.svg" alt="" className="max-h-40"/><p className="text-2xl font-light">{rows.length?"Select an inquiry to view its details":"No inquiry selected"}</p><p className="text-sm opacity-70">Messages, stone requests and customer contact details appear here.</p></div>}

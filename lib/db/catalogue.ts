@@ -149,7 +149,7 @@ export async function getPublishedEntriesPaginated(input: {
     `
     )
     .eq("status", "published")
-    .order("updated_at", { ascending: false });
+    .order("updated_at", { ascending: false }).order("id", { ascending: true });
 
   if (input.q) {
     if (input.mode === "serial") {

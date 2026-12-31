@@ -1,10 +1,8 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import CustomButton from "../../ui/CustomButton";
 
 export default function LegacyCTA() {
-  const router = useRouter();
 
   return (
     <section className="w-full rounded-4xl bg-card-background border border-badge-border px-8 py-12">
@@ -28,9 +26,7 @@ export default function LegacyCTA() {
         {/* CTA */}
         <div className="flex flex-col gap-4 w-full items-center justify-center">
           <CustomButton
-            onClick={() => {
-              router.push("/#inquire");
-            }}
+            href="/#inquire"
           >
             Inquire Now
           </CustomButton>

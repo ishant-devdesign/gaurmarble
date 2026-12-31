@@ -49,10 +49,11 @@ const fixture=createServer(async(req,res)=>{
    const fields=url.searchParams.get("select").split(",");
    return send(Object.fromEntries(fields.map(field=>[field,settings[field]])));
  }
- if(url.pathname==="/rest/v1/system_settings"&&req.method==="PATCH"){
-   let raw="";for await(const chunk of req)raw+=chunk;
-   records.push({path:url.pathname,body:JSON.parse(raw)});
-   return send({},204);
+ if(url.pathname==="/rest/v1/rpc/gaur_update_mail_settings"){
+   let raw="";for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);
+   records.push({path:url.pathname,body});
+   if(!isOwner)return send({code:"42501",message:"Owner required"},403);
+   return send(body.p_session_id===sessionId&&body.p_user_id===id&&body.p_id===id);
  }
  if(url.pathname==="/rest/v1/tag_groups")return send(groupTags);
  if(url.pathname==="/rest/v1/entry_tags")return send(chosenTags.map(tag_id=>({tag_id})));
@@ -81,7 +82,7 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
   const blocked=await fetch("http://127.0.0.1:54322/admin/entry/new",{redirect:"manual"});
   assert.equal(blocked.status,307);assert.equal(blocked.headers.get("location"),"/admin");
   const api=async(path,body)=>{
-    const r=await fetch(`http://127.0.0.1:54322${path}`,{headers:{cookie,"Content-Type":"application/json"},...(body?{method:"POST",body:JSON.stringify(body)}:{})});
+    const r=await fetch(`http://127.0.0.1:54322${path}`,{headers:{cookie,origin:"http://127.0.0.1:54322","Content-Type":"application/json"},...(body?{method:"POST",body:JSON.stringify(body)}:{})});
     return [r.status,await r.json()];
   };
   assert.equal((await api("/api/admin/sessions/current"))[0],200);
@@ -95,11 +96,14 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
   assert.equal(pkce.status,307);assert.match(pkce.headers.get("location"),/\/admin\/inventory$/);assert.match(pkce.headers.get("set-cookie")??"",/sb-127-auth-token/);
 
   const [status,data]=await api("/api/admin/settings/get"); assert.equal(status,200);assert.equal(data.settings.provider,"zoho");assert.ok(!("email_app_password" in data.settings));assert.equal(data.settings.system_email,email);
-  assert.equal((await api("/api/admin/settings/update",{...settings,email_app_password:"",provider:"zoho"}))[0],200);
-  const patch=records.find(row=>row.path==="/rest/v1/system_settings").body;assert.ok(!("provider" in patch));assert.ok(!("email_app_password" in patch));assert.equal(patch.smtp_host,settings.smtp_host);
+  assert.equal((await api("/api/admin/settings/update",{...settings,email_app_password:"",provider:"zoho"}))[0],403);
+  isOwner=true;assert.equal((await api("/api/admin/settings/update",{...settings,email_app_password:"",provider:"zoho"}))[0],200);isOwner=false;
+  const patch=records.filter(row=>row.path==="/rest/v1/rpc/gaur_update_mail_settings").at(-1).body;assert.ok(!("provider" in patch));assert.ok(!("email_app_password" in patch));assert.equal(patch.p_new_password,null);assert.equal(patch.p_smtp_host,settings.smtp_host);
+  assert.equal((await api("/api/admin/settings/update",{...settings,smtp_host:"attacker.invalid",email_app_password:""}))[0],400);
   const [catalogueStatus,catalogue]=await api(`/api/admin/catalogue/list?page=1&limit=10&tagIds=${tag}`);
   assert.equal(catalogueStatus,200);assert.equal(catalogue.totalCount,1);
-  const cat=records.find(row=>row.path==="/rest/v1/catalogue_entries").params;
+  const cat=records.find(row=>row.path==="/rest/v1/catalogue_entries"&&row.params?.["filter_tag_0.tag_id"]===`eq.${tag}`)?.params;
+  assert.ok(cat,"Expected the actual filtered catalogue request, not the homepage SSR prefetch");
   assert.ok(cat.select.includes("filter_tag_0:entry_tags!inner(tag_id)"));assert.equal(cat["filter_tag_0.tag_id"],`eq.${tag}`);
   assert.equal((await api("/api/admin/messages/delete-permanent",{ids:[id]}))[0],200);
   const remove=records.find(row=>row.method==="DELETE");assert.equal(remove.params.deleted_at,"not.is.null");
@@ -109,7 +113,7 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
   assert.equal((await api("/api/admin/catalogue/publish",{entryId:id,reviewedRequiredTags:true}))[0],200);
   if(process.env.GAUR_PLAYWRIGHT_MODULE){
     const {chromium}=await import(process.env.GAUR_PLAYWRIGHT_MODULE);
-    const browser=await chromium.launch({executablePath:process.env.GAUR_CHROMIUM_PATH||"/usr/bin/chromium",headless:true,args:["--no-sandbox"]});
+    const browser=await chromium.launch({executablePath:process.env.GAUR_CHROMIUM_PATH||"/tmp/chromium",headless:true,args:["--no-sandbox"]});
     try{
       const normal=await browser.newContext({viewport:{width:1536,height:900},reducedMotion:"no-preference"});
       await normal.addCookies([{name:"sb-127-auth-token",value:cookie.split("=").slice(1).join("="),domain:"127.0.0.1",path:"/"}]);

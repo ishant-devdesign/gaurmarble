@@ -100,6 +100,9 @@ export default function StepDetails({
 }: StepDetailsProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const cameraRef = useRef<HTMLInputElement | null>(null);
+  const photoDialogRef=useRef<HTMLDialogElement|null>(null);
+  const processingRef=useRef(false);
+  const [advancedTools,setAdvancedTools]=useState(false);
   const dragCounter = useRef(0);
 
   const [isDragging, setIsDragging] = useState(false);
@@ -139,9 +142,6 @@ export default function StepDetails({
 
   const [isPanning, setIsPanning] = useState(false);
 
-  const isMobile =
-    typeof navigator !== "undefined" &&
-    /Mobi|Android/i.test(navigator.userAgent);
 
   // RAF ref for throttling redraws
   const rafRef = useRef<number | null>(null);
@@ -287,7 +287,7 @@ export default function StepDetails({
 
   /* ---------------- File flow ---------------- */
   function handleFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
+    if (processingRef.current || !files || files.length === 0) return;
     const file = files[0];
     const validationError = validateFile(file);
     if (validationError) {
@@ -296,21 +296,37 @@ export default function StepDetails({
     }
     setError(null);
     setEditingFile(file);
+    setAdvancedTools(false);
     const url = URL.createObjectURL(file);
     setPreviewObjectUrl(url);
     setEditorZoom(1);
     setEditorRotate(0);
     setFlipH(false);
     setFlipV(false);
+    setBrightness(1);setContrast(1);setSaturation(1);setTone(0);setWarmth(0);setTint(0);
     panRef.current = { x: 0, y: 0 };
     setPan({ x: 0, y: 0 });
     setCompressProgress(0);
     cachedImgRef.current = null;
   }
 
+  function closePhotoEditor() {
+    if(processingRef.current)return;
+    setEditingFile(null);
+    if(previewObjectUrl){URL.revokeObjectURL(previewObjectUrl);setPreviewObjectUrl(null);}
+    panRef.current={x:0,y:0};setPan({x:0,y:0});cachedImgRef.current=null;
+  }
+
+  useEffect(()=>{
+    const dialog=photoDialogRef.current;
+    if(editingFile&&previewObjectUrl&&dialog&&!dialog.open)dialog.showModal();
+    return()=>{if(dialog?.open)dialog.close();};
+  },[editingFile,previewObjectUrl]);
+
   /* ---------------- Editor Save ---------------- */
   async function handleEditorSave() {
-    if (!previewObjectUrl || !editingFile) return;
+    if (!previewObjectUrl || !editingFile || processingRef.current) return;
+    processingRef.current=true;
     setUploading(true);
     setCompressProgress(0);
     try {
@@ -359,6 +375,7 @@ export default function StepDetails({
       console.error("save editor failed", err);
       setError("Failed to process image.");
     } finally {
+      processingRef.current=false;
       setUploading(false);
     }
   }
@@ -704,7 +721,7 @@ export default function StepDetails({
 
   /* ---------------- UI rendering ---------------- */
   return (
-    <div className="h-full overflow-y-auto overflow-clip rounded-3xl">
+    <div className="min-w-0 rounded-3xl">
       {/* Full-screen drag overlay */}
       <AnimatePresence>
         {fullScreenDragging && (
@@ -738,14 +755,15 @@ export default function StepDetails({
         )}
       </AnimatePresence>
 
-      <div className="flex flex-col gap-6 bg-card-background rounded-3xl">
-        <div className="text-5xl md:text-7xl font-light py-1">
+      <div className="flex flex-col gap-5 md:gap-6 bg-card-background rounded-3xl min-w-0">
+        <div className="text-3xl md:text-7xl font-light py-1">
           Entry Details
         </div>
 
         {/* Image */}
         <div className="flex flex-col gap-2">
-          <label className="block text-sm">Stone photo (required)</label>
+          <h2 className="text-base font-medium">Stone photo <span className="font-normal text-neutral-500">(required)</span></h2>
+          <p className="text-sm text-neutral-600">Take a clear photo of the stone face, or choose one already on your phone.</p>
 
           {error && (
             <div className="text-sm text-red-600 flex items-center gap-1">
@@ -754,8 +772,8 @@ export default function StepDetails({
             </div>
           )}
 
-          <div className="flex gap-2 items-start h-32 sm:h-40 min-w-0">
-            <div className="relative h-full aspect-square rounded-3xl border border-badge-border bg-gray-50 flex items-center justify-center overflow-hidden">
+          <div className="flex gap-2 items-center min-w-0 h-32 sm:h-40">
+            <div className="relative shrink-0 h-24 sm:h-full aspect-square rounded-3xl border border-badge-border bg-gray-50 flex items-center justify-center overflow-hidden">
               {previewObjectUrl || imageUrl ? (
                 <img
                   src={previewObjectUrl ?? imageUrl ?? "/image-placeholder.svg"}
@@ -776,7 +794,7 @@ export default function StepDetails({
               {uploading && (
                 <div className="absolute inset-0 bg-black/60 flex items-center justify-center text-white">
                   <div className="flex flex-col items-center gap-2">
-                    <div>Uploading…</div>
+                    <div>Preparing…</div>
                     <div className="w-40 h-2 bg-white/20 rounded-full overflow-hidden">
                       <div
                         className="h-full bg-white"
@@ -791,8 +809,12 @@ export default function StepDetails({
               )}
             </div>
 
+            <div className="lg:hidden min-w-0 flex-1 flex flex-col gap-2 justify-center h-full">
+              <button type="button" disabled={uploading} className="min-h-12 w-full rounded-2xl bg-black text-white px-3 py-2 text-base font-medium flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-accent" onClick={()=>cameraRef.current?.click()}><Camera size={20} className="shrink-0"/>Take photo</button>
+              <button type="button" disabled={uploading} className="min-h-12 w-full rounded-2xl border border-badge-border bg-input-background px-3 py-2 text-base font-medium flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-accent" aria-label="Choose photo from gallery" onClick={()=>inputRef.current?.click()}><ImageIcon size={20} className="shrink-0"/>Gallery</button>
+            </div>
             <div
-              className={`flex-1 h-full min-w-0 rounded-3xl border-2 border-dashed p-2 sm:p-4 cursor-pointer ${
+              className={`hidden lg:block flex-1 h-full min-w-0 rounded-3xl border-2 border-dashed p-2 sm:p-4 cursor-pointer ${
                 isDragging ? "border-black bg-gray-100" : "border-input-border"
               }`}
               onClick={() => inputRef.current?.click()}
@@ -838,21 +860,23 @@ export default function StepDetails({
             onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }}
           />
           <input ref={cameraRef} type="file" accept="image/png,image/jpeg" capture="environment" className="hidden" onChange={(e)=>{handleFiles(e.target.files);e.target.value="";}} />
-          <button type="button" className="lg:hidden rounded-full border border-badge-border bg-input-background px-4 py-3 flex items-center gap-2 w-fit" onClick={()=>cameraRef.current?.click()}><Camera size={18}/>Take a photo</button>
+
         </div>
         {photoAssist}
 
+        <h2 id="manual-stone-details" tabIndex={-1} className="text-lg font-medium scroll-mt-3">Stone details</h2>
         {/* Serial */}
         <div className="flex flex-col">
-          <label htmlFor="serial-input" className="block text-sm mb-2">
+          <label htmlFor="serial-input" className="block text-base mb-2 font-medium">
             Serial Number
           </label>
 
-          <div className="flex items-center gap-3 w-full rounded-full border py-3 px-4 text-2xl border-input-border bg-input-background">
+          <div className="flex min-h-12 items-center gap-2 w-full rounded-2xl lg:rounded-full border py-3 px-3 text-lg lg:text-2xl border-input-border bg-input-background">
             <Hash size={24} className="text-gray-400" />
 
             <input
               id="serial-input"
+              autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next"
               value={serialNumber}
               readOnly={serialReadOnly}
               onChange={(e) => {
@@ -877,22 +901,24 @@ export default function StepDetails({
 
         {/* Name */}
         <div className="flex flex-col">
-          <label htmlFor="name-input" className="block text-sm mb-2">
+          <label htmlFor="name-input" className="block text-base mb-2 font-medium">
             Name
           </label>
           <input
             id="name-input"
+            autoCapitalize="words" enterKeyHint="next"
             maxLength={200}
             required
             value={name}
             onChange={(e) => onChangeName(e.target.value)}
-            className="w-full rounded-full border py-3 px-6 text-2xl border-input-border bg-input-background outline-none"
+            placeholder="e.g. Mango granite"
+            className="w-full min-h-12 rounded-2xl lg:rounded-full border py-3 px-4 text-lg lg:text-2xl border-input-border bg-input-background outline-none focus-visible:ring-2 focus-visible:ring-accent"
           />
         </div>
 
         {/* Description */}
         <div className="flex flex-col">
-          <label htmlFor="desc-input" className="block text-sm mb-2">
+          <label htmlFor="desc-input" className="block text-base mb-2 font-medium">
             Description
           </label>
           <textarea
@@ -901,36 +927,30 @@ export default function StepDetails({
             rows={4}
             value={description}
             onChange={(e) => onChangeDescription(e.target.value)}
-            className="w-full rounded-4xl border py-3 px-6 text-2xl border-input-border bg-input-background outline-none min-h-14.5"
+            placeholder="Add a short description, or use Photo assist above"
+            className="w-full rounded-2xl lg:rounded-4xl border py-3 px-4 text-base lg:text-2xl border-input-border bg-input-background outline-none min-h-24 focus-visible:ring-2 focus-visible:ring-accent"
           />
         </div>
 
       </div>
 
-      {/* Editor modal */}
-      <AnimatePresence>
-        {editingFile && previewObjectUrl && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-6"
-          >
-            <div className="absolute inset-0 bg-black/40" />
-
+      {/* Native modal stays above the editor and contains keyboard focus. */}
+      {editingFile&&previewObjectUrl&&(
+        <dialog ref={photoDialogRef} aria-labelledby="image-editor-title" onCancel={event=>{event.preventDefault();closePhotoEditor();}}
+          className="m-auto w-[calc(100%-1rem)] max-w-2xl max-h-[calc(100dvh-1rem)] overflow-hidden rounded-3xl border border-badge-border bg-card-background p-0 text-foreground shadow-2xl backdrop:bg-black/40">
             <motion.div
               initial={{ y: 20, scale: 0.98, opacity: 0 }}
               animate={{ y: 0, scale: 1, opacity: 1 }}
               exit={{ y: 20, scale: 0.98, opacity: 0 }}
               transition={{ duration: 0.25 }}
-              className="relative w-full max-w-2xl bg-card-background rounded-3xl p-3 z-50"
+              className="relative flex max-h-[calc(100dvh-1rem)] min-h-0 w-full flex-col gap-2 p-3"
             >
-              <div className="flex items-start justify-between gap-2 mb-2">
-                <h3 className="text-3xl font-light px-2">Edit Image</h3>
+              <div className="flex shrink-0 items-center justify-between gap-2">
+                <h3 id="image-editor-title" className="text-xl md:text-3xl font-light px-2">Adjust your photo</h3>
                 <div className="flex items-center gap-2">
                   <Tooltip label="Reset All">
                     <button
-                      type="button"
+                      type="button" disabled={uploading} aria-label="Reset photo adjustments"
                       onClick={() => {
                         // Reset all transform values
                         setEditorZoom(1);
@@ -953,7 +973,7 @@ export default function StepDetails({
                         // Redraw
                         redrawPreview().catch(() => {});
                       }}
-                      className="rounded-full p-2 hover:bg-input-background"
+                      className="rounded-full min-h-11 min-w-11 p-2 hover:bg-input-background focus-visible:ring-2 focus-visible:ring-accent"
                     >
                       <RefreshCw size={16} />
                     </button>
@@ -962,16 +982,9 @@ export default function StepDetails({
                   <Tooltip label="Close">
                     <button
                       type="button"
-                      onClick={() => {
-                        setEditingFile(null);
-                        if (previewObjectUrl) {
-                          URL.revokeObjectURL(previewObjectUrl);
-                          setPreviewObjectUrl(null);
-                        }
-                        cachedImgRef.current = null;
-                      }}
-                      className="rounded-full p-2 hover:bg-input-background"
-                      title="Close"
+                      onClick={closePhotoEditor}
+                      className="rounded-full min-h-11 min-w-11 p-2 hover:bg-input-background focus-visible:ring-2 focus-visible:ring-accent"
+                      title="Close" aria-label="Close photo editor" disabled={uploading}
                     >
                       <X size={16} />
                     </button>
@@ -979,11 +992,12 @@ export default function StepDetails({
                 </div>
               </div>
 
+              <div inert={uploading||undefined} className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
               <div className="md:flex gap-3">
                 {/* Preview square */}
                 <div className="w-full md:w-1/2 flex items-center justify-center">
                   <div
-                    className="w-full max-w-sm aspect-square bg-gray-100 rounded-2xl overflow-hidden relative border border-badge-border"
+                    className="w-full max-w-[min(72vw,280px)] md:max-w-sm aspect-square bg-gray-100 rounded-2xl overflow-hidden relative border border-badge-border"
                     ref={previewContainerRef}
                     style={filterStyle}
                   >
@@ -1006,8 +1020,9 @@ export default function StepDetails({
                   </div>
                 </div>
 
+                <button type="button" aria-expanded={advancedTools} aria-controls="advanced-photo-tools" className="md:hidden w-full min-h-12 rounded-full border border-badge-border px-4 py-2 mt-3 text-base font-medium" onClick={()=>setAdvancedTools(value=>!value)}>{advancedTools?"Hide editing tools":"Show editing tools"}</button>
                 {/* Controls */}
-                <div className="w-full md:w-1/2 flex flex-col gap-4 justify-between">
+                <div id="advanced-photo-tools" className={`w-full md:w-1/2 md:flex flex-col gap-4 justify-between ${advancedTools?"flex":"hidden"}`}>
                   <div className="w-full flex flex-col justify-start">
                     <div>
                       {/* Shared slider */}
@@ -1151,41 +1166,18 @@ export default function StepDetails({
                     )}
                   </div>
 
-                  <div className="mt-4 flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingFile(null);
-                        if (previewObjectUrl) {
-                          URL.revokeObjectURL(previewObjectUrl);
-                          setPreviewObjectUrl(null);
-                        }
-                        panRef.current = { x: 0, y: 0 };
-                        setPan({ x: 0, y: 0 });
-                        cachedImgRef.current = null;
-                      }}
-                      className="flex justify-center items-center gap-2 px-3 py-1.5 text-md rounded-full bg-button-background hover:bg-button-hover-background"
-                    >
-                      <X size={20} />
-                      Cancel
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleEditorSave}
-                      disabled={uploading}
-                      className="flex justify-center items-center gap-2 px-3 py-1.5 text-md rounded-full bg-black text-white hover:bg-gray-900"
-                    >
-                      <Save size={20} />
-                      {uploading ? "Saving…" : "Save"}
-                    </button>
-                  </div>
                 </div>
               </div>
+              </div>
+              {error&&<p role="alert" className="shrink-0 text-sm text-red-700 px-2">{error}</p>}
+              {uploading&&<p role="status" className="shrink-0 text-sm text-neutral-600 px-2">Preparing photo… {compressProgress}%</p>}
+              <div className="shrink-0 flex items-center justify-end gap-2 border-t border-badge-border pt-2">
+                <button type="button" disabled={uploading} onClick={closePhotoEditor} className="min-h-12 flex-1 md:flex-none flex items-center justify-center gap-2 px-4 rounded-full border border-badge-border bg-input-background text-base"><X size={19}/>Cancel</button>
+                <button type="button" onClick={handleEditorSave} disabled={uploading} className="min-h-12 flex-[1.3] md:flex-none flex items-center justify-center gap-2 px-4 rounded-full bg-black text-white text-base font-medium disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-accent"><Save size={19}/>{uploading?"Preparing…":<><span className="md:hidden">Use photo</span><span className="hidden md:inline">Save</span></>}</button>
+              </div>
             </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </dialog>
+      )}
     </div>
   );
 }

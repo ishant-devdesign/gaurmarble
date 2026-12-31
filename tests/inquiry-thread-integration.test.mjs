@@ -3,8 +3,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer as httpServer } from "node:http";
-import { createServer as netServer } from "node:net";
-import { spawn } from "node:child_process";
+import { createServer as tlsServer } from "node:tls";
+import { mkdtempSync,readFileSync,rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawn,execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 const ADMIN = "fixture-admin@gmail.com";
@@ -12,7 +16,11 @@ const database = [];
 const mail = [];
 const patches = [];
 const recipientCheck = [];
-const smtp = netServer(socket => {
+const tlsDir=mkdtempSync(path.join(tmpdir(),"gaur-smtp-fixture-"));
+const key=path.join(tlsDir,"key.pem"),cert=path.join(tlsDir,"cert.pem");
+execFileSync("openssl",["req","-x509","-newkey","rsa:2048","-nodes","-keyout",key,"-out",cert,"-days","1","-subj","/CN=smtp.gmail.com","-addext","subjectAltName=DNS:smtp.gmail.com"],{stdio:"ignore"});
+const smtp = tlsServer({key:readFileSync(key),cert:readFileSync(cert),minVersion:"TLSv1.2"},socket => {
+ assert.equal(socket.encrypted,true);
  let buffer="", dataMode=false, recipient="", headers=[];
  socket.setEncoding("utf8");
  socket.write("220 local SMTP fixture\r\n");
@@ -50,7 +58,7 @@ const smtp = netServer(socket => {
 const db=httpServer(async(req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1:54321");
  const send=(data,status=200)=>{res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(data));};
- if(url.pathname==="/rest/v1/system_settings")return send({system_email:ADMIN,email_app_password:"fixture-only",smtp_host:"127.0.0.1",smtp_port:54323,smtp_secure:false,from_name:"Fixture"});
+ if(url.pathname==="/rest/v1/system_settings")return send({system_email:ADMIN,email_app_password:"fixture-only",smtp_host:"smtp.gmail.com",smtp_port:465,smtp_secure:true,from_name:"Fixture"});
  if(url.pathname==="/rest/v1/contact_messages"){
   if(req.method==="GET")return send(database.filter(row=>row.request_id===url.searchParams.get("request_id")?.slice(3)).map(row=>({request_hash:row.request_hash})));
   if(req.method==="HEAD"){res.writeHead(200,{"Content-Range":"0-0/0"});return res.end();}
@@ -67,7 +75,7 @@ const db=httpServer(async(req,res)=>{
 test("actual production contact route sends over mock local SMTP, persists admin ID before customer RCPT and retains it on partial failure",{timeout:90000},async()=>{
  db.listen(54321,"127.0.0.1");smtp.listen(54323,"127.0.0.1");
  await Promise.all([once(db,"listening"),once(smtp,"listening")]);
- const app=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","54322"],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54321",NEXT_PUBLIC_SUPABASE_ANON_KEY:"test-only",SUPABASE_SERVICE_ROLE_KEY:"test-only",NEXT_TELEMETRY_DISABLED:"1"},stdio:["ignore","pipe","pipe"]});
+ const app=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","54322"],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54321",NEXT_PUBLIC_SUPABASE_ANON_KEY:"test-only",SUPABASE_SERVICE_ROLE_KEY:"test-only",NEXT_TELEMETRY_DISABLED:"1",NODE_EXTRA_CA_CERTS:cert,NODE_OPTIONS:`${process.env.NODE_OPTIONS??""} --require=${fileURLToPath(new URL("./smtp-loopback-fixture.cjs",import.meta.url))}`},stdio:["ignore","pipe","pipe"]});
  let logs="";app.stdout.on("data",x=>logs+=x);app.stderr.on("data",x=>logs+=x);
  try{
   for(let i=0;i<100;i++){try{if((await fetch("http://127.0.0.1:54322/")).ok)break;}catch{}await new Promise(r=>setTimeout(r,200));}
@@ -94,5 +102,5 @@ test("actual production contact route sends over mock local SMTP, persists admin
   const retry=await fetch("http://127.0.0.1:54322/api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(first)});
   assert.deepEqual(await retry.json(),{success:true,duplicate:true});assert.equal(mail.length,3);
  }catch(err){throw new Error(`Local SMTP integration failed: ${err.message}\n${logs}`);}
- finally{app.kill("SIGTERM");db.closeAllConnections();db.close();smtp.close();}
+ finally{app.kill("SIGTERM");db.closeAllConnections();db.close();smtp.close();rmSync(tlsDir,{recursive:true,force:true});}
 });

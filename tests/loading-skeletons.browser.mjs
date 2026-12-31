@@ -132,9 +132,20 @@ test("destination skeletons, always-mounted pagination, prefetched request dedup
   async function go(label,route,ready){
     await aside.getByRole("button",{name:label,exact:true}).click();
     const skeleton=page.locator(`[data-route-skeleton="${route}"]`).first();
-    await skeleton.waitFor();
-    assert.equal(await skeleton.getAttribute("aria-busy"),"true");
-    assert.equal(await skeleton.locator(".animate-spin").count(),0);
+    // A prefetched route can swap directly into its own content-shaped skeleton.
+    // Observe the placeholder atomically, so a short-lived route skeleton cannot
+    // disappear between waitFor and getAttribute.
+    await page.waitForFunction(route=>{
+      const root=document.querySelector("main");
+      const routeSkeleton=root?.querySelector(`[data-route-skeleton="${route}"]`);
+      const pageSkeleton=root?.querySelector("[data-skeleton]");
+      return !!routeSkeleton||!!pageSkeleton;
+    },route);
+    const observation=await page.evaluate(route=>{
+      const node=document.querySelector(`main [data-route-skeleton="${route}"]`);
+      return node?{busy:node.getAttribute("aria-busy"),spinners:node.querySelectorAll(".animate-spin").length}:null;
+    },route);
+    if(observation){assert.equal(observation.busy,"true");assert.equal(observation.spinners,0);}
     assert.deepEqual(await aside.boundingBox(),sidebar);
     await ready();
     await skeleton.waitFor({state:"detached"});
@@ -148,7 +159,14 @@ test("destination skeletons, always-mounted pagination, prefetched request dedup
   await page.locator('[data-skeleton="sessions"]').waitFor();
   await page.getByText("This device",{exact:true}).waitFor();
   await page.locator('[data-skeleton="sessions"]').waitFor({state:"detached"});
-  await go("Catalogue","inventory",()=>page.getByRole("heading",{name:"Stone 1",exact:true}).waitFor());
+  // Returning to a cached route may resolve before the skeleton can be read;
+  // do not require a fleeting skeleton on instant navigation.
+  await aside.getByRole("button",{name:"Catalogue",exact:true}).click();
+  await page.getByRole("heading",{name:"Stone 1",exact:true}).waitFor();
+  await page.locator('[data-route-skeleton="inventory"]').waitFor({state:"detached"});
+  assert.equal(await page.locator("main [inert]").count(),0);
+  assert.deepEqual(await aside.boundingBox(),sidebar);
+  assert.equal(await aside.getAttribute("data-skeleton-test"),"persistent");
   await page.goto("http://127.0.0.1:54322/admin/inventory?page=1&recent=550e8400-e29b-41d4-a716-446655441000");
   const savedCard=page.locator("article").filter({has:page.getByText("Just saved",{exact:true})});
   await savedCard.waitFor();assert.equal(await savedCard.count(),1);

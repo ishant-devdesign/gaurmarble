@@ -49,17 +49,21 @@ export function mailboxHome(provider: unknown): { name: string; url: string } | 
   return MAILBOXES[provider as keyof typeof MAILBOXES];
 }
 
-export function notificationThreadLink(provider: unknown, messageId: unknown) {
+export function notificationThreadLink(provider: unknown, messageId: unknown, mailboxAddress?: unknown) {
   const mailbox = mailboxHome(provider);
   if (!mailbox) return null;
   const normalized = normalizeMessageId(messageId);
+  const target=new URL(mailbox.url);
+  // Gmail account indices vary per browser. An account email hint was verified
+  // with a signed-in multi-account Gmail session; never hard-code an index.
+  if(provider==="gmail"&&typeof mailboxAddress==="string"&&newReplyLink(mailboxAddress))target.searchParams.set("authuser",mailboxAddress);
   if (provider === "gmail" && normalized) {
     // Gmail supports rfc822msgid as a search operator. The matching
     // receiving mailbox may require account selection; this isn't an
     // undocumented direct thread-ID or proof of inbox delivery.
-    return { name: "Search for notification in Gmail", url: mailbox.url + "#search/" + encodeURIComponent("rfc822msgid:" + normalized.slice(1,-1)), exactSearch: true };
+    return { name: "Search for notification in Gmail", url: target.toString() + "#search/" + encodeURIComponent("rfc822msgid:" + normalized.slice(1,-1)), exactSearch: true };
   }
-  return { name: "Open " + mailbox.name, url: mailbox.url, exactSearch: false };
+  return { name: "Open " + mailbox.name, url: target.toString(), exactSearch: false };
 }
 
 export function inquirySubject(quoteCount: number, legacy: boolean, name = "") {

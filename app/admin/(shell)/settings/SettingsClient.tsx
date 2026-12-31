@@ -4,7 +4,8 @@ import LoginSessions from "@/components/admin/LoginSessions";
 import { useEffect, useState } from "react";
 import CustomButton from "@/components/ui/CustomButton";
 import { useAlert } from "@/components/ui/AlertProvider";
-import AnimatedCheckbox from "@/components/ui/AnimatedCheckbox";
+import revealStyles from "@/components/ui/skeleton/Skeleton.module.css";
+import StyledCheckbox from "@/components/ui/StyledCheckbox";
 import { ChevronDown, Eye, EyeOff } from "lucide-react";
 
 /* ---------------- types ---------------- */
@@ -138,7 +139,7 @@ function PasswordInput({
       </div>
 
       <div className="text-xs text-muted-foreground">
-        App passwords are formatted automatically for readability.
+        App passwords are formatted automatically for readability. A new password is required when changing the mailbox or SMTP host.
       </div>
     </div>
   );
@@ -237,6 +238,16 @@ export default function SettingsClient({
     }
   }
 
+  const [mailCheck,setMailCheck]=useState<{busy:boolean;message:string;success:boolean}>({busy:false,message:"",success:false});
+  async function verifyMail(){
+    setMailCheck({busy:true,message:"",success:false});
+    try{
+      const result=await fetch("/api/admin/settings/verify-mail",{method:"POST"});
+      const data=await result.json().catch(()=>null);
+      setMailCheck({busy:false,message:result.ok&&data?.success?data.message:data?.error||"Could not verify the mail connection.",success:result.ok&&data?.success===true});
+    }catch{setMailCheck({busy:false,message:"Could not verify the mail connection.",success:false});}
+  }
+
   async function saveSettings() {
     if (!settings) return;
     setSaving(true);
@@ -254,11 +265,11 @@ export default function SettingsClient({
         }),
       });
 
-      if (!res.ok) throw new Error("Failed to save settings");
+      if (!res.ok) { const data=await res.json().catch(()=>null); throw new Error(typeof data?.error==="string"?data.error:"Failed to save settings"); }
       showAlert("Settings saved", "success");
       loadSettings();
-    } catch {
-      showAlert("Failed to save settings", "error");
+    } catch (error) {
+      showAlert(error instanceof Error?error.message:"Failed to save settings", "error");
     } finally {
       setSaving(false);
     }
@@ -273,7 +284,7 @@ export default function SettingsClient({
         <button aria-pressed={tab==="mail"} onClick={()=>setTab("mail")} className={`px-5 py-2 rounded-full text-sm ${tab==="mail"?"bg-black text-white":""}`}>Email settings</button>
         <button aria-pressed={tab==="sessions"} onClick={()=>setTab("sessions")} className={`px-5 py-2 rounded-full text-sm ${tab==="sessions"?"bg-black text-white":""}`}>Login sessions</button>
       </div>
-      <div className="overflow-y-auto mt-3">
+      <div key={tab} className={`${revealStyles.reveal} overflow-y-auto mt-3`}>
         {tab==="sessions"&&<LoginSessions/>}
         {tab==="mail"&&settings && (
           <div className="flex flex-col gap-4 max-w-xl">
@@ -328,8 +339,8 @@ export default function SettingsClient({
               />
             </div>
 
-            <div className="flex items-center gap-3">
-              <AnimatedCheckbox
+            <label className="flex items-center gap-3">
+              <StyledCheckbox
                 checked={!!settings.smtp_secure}
                 onChange={() =>
                   setSettings({
@@ -339,7 +350,14 @@ export default function SettingsClient({
                 }
               />
               <span className="text-sm">Use secure SMTP (SSL)</span>
-            </div>
+            </label>
+
+            <section className="rounded-3xl border border-input-border bg-white p-4 space-y-2">
+              <h2 className="text-lg font-medium">Mail connection check</h2>
+              <p className="text-sm text-neutral-600">Owner only. Verify the saved SMTP login without sending an email. Save any intended changes first.</p>
+              <button type="button" disabled={saving||mailCheck.busy} onClick={()=>void verifyMail()} className="rounded-full border border-input-border bg-background px-4 py-3 text-sm hover:bg-black hover:text-white disabled:opacity-50">{mailCheck.busy?"Checking connection…":"Check saved connection"}</button>
+              {mailCheck.message&&<p role="status" className={`text-sm ${mailCheck.success?"text-green-800":"text-amber-800"}`}>{mailCheck.message}</p>}
+            </section>
 
             <CustomButton
               disabled={saving}

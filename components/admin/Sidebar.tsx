@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { Box, LogOut, Tags, Menu, X, Mailbox, Settings } from "lucide-react";
+import { Box, LogOut, Tags, Menu, X, Mailbox, Settings, BookOpenText } from "lucide-react";
 import { signOutHere } from "@/lib/admin/session-client";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState } from "react";
@@ -16,6 +16,11 @@ const NAV_ITEMS = [
     label: "Tags",
     href: "/admin/tags",
     icon: <Tags size={20} />,
+  },
+  {
+    label: "Guides",
+    href: "/admin/guides",
+    icon: <BookOpenText size={20} />,
   },
   {
     label: "Messages",
@@ -57,7 +62,7 @@ export default function Sidebar({ onNavigate }: { onNavigate?: (href: string) =>
             return (
               <button
                 key={item.href}
-                onClick={() => navigate(item.href)}
+                type="button" aria-current={isActive?"page":undefined} onClick={() => navigate(item.href)}
                 className={`flex items-center rounded-full py-3 gap-3 text-xl px-6
                   ${
                     isActive
@@ -96,8 +101,8 @@ export default function Sidebar({ onNavigate }: { onNavigate?: (href: string) =>
           {/* Top row */}
           <div className="flex items-center justify-between">
             <button
-              onClick={() => setMobileOpen((v) => !v)}
-              className="p-2 rounded-full hover:bg-gray-100"
+              type="button" aria-label={mobileOpen?"Close admin navigation":"Open admin navigation"} aria-expanded={mobileOpen} onClick={() => setMobileOpen((v) => !v)}
+              className="p-3 rounded-full hover:bg-gray-100"
             >
               {mobileOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
@@ -107,8 +112,8 @@ export default function Sidebar({ onNavigate }: { onNavigate?: (href: string) =>
             </span>
 
             <button
-              onClick={handleLogout}
-              className="p-2 rounded-full text-rose-600 hover:bg-rose-50"
+              type="button" aria-label="Sign out" onClick={handleLogout}
+              className="p-3 rounded-full text-rose-600 hover:bg-rose-50"
             >
               <LogOut size={20} />
             </button>
@@ -131,6 +136,7 @@ export default function Sidebar({ onNavigate }: { onNavigate?: (href: string) =>
                     return (
                       <button
                         key={item.href}
+                        type="button" aria-current={isActive?"page":undefined}
                         onClick={() => {
                           navigate(item.href);
                           setMobileOpen(false);
