@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Copy, Plus, Trash2, X } from "lucide-react";
 import type { GuideBlock } from "@/lib/guides/types";
 import { GUIDE_BLOCK_TYPES, GUIDE_LIMITS, type GuideBlockType } from "@/lib/admin/guide-validation";
 import { GuidePhotoField } from "./GuidePhotoPicker";
-import { guideButton, guideIconButton, guideInput, LabelField, TextField, TextItems } from "./GuideFields";
+import { guideButton, guideIconButton, guideInput, GuideSelect, LabelField, TextField, TextItems } from "./GuideFields";
 
 export const BLOCK_NAMES: Record<GuideBlockType, string> = {
   heading: "Heading", paragraph: "Paragraph", list: "List", checklist: "Checklist", callout: "Callout", quote: "Quote", divider: "Divider",
@@ -35,9 +35,9 @@ export function newGuideBlock(type: GuideBlockType): GuideBlock {
 export function BlockChooser({ value, onChange, onAdd, disabled }: { value: GuideBlockType; onChange: (type: GuideBlockType) => void; onAdd: () => void; disabled: boolean }) {
   return <div className="rounded-3xl border-2 border-dashed border-badge-border p-4 flex flex-col sm:flex-row sm:items-end gap-2">
     <div className="flex-1 min-w-0">
-      <LabelField label="Block type"><select aria-label="Block type" value={value} onChange={e => onChange(e.target.value as GuideBlockType)} className={guideInput}>
+      <LabelField label="Block type"><GuideSelect aria-label="Block type" value={value} onChange={e => onChange(e.target.value as GuideBlockType)}>
         {GUIDE_BLOCK_TYPES.map(type => <option key={type} value={type}>{BLOCK_NAMES[type]}</option>)}
-      </select></LabelField>
+      </GuideSelect></LabelField>
     </div>
     <button type="button" className={guideButton + " !bg-black !text-white"} onClick={onAdd} disabled={disabled}><Plus size={18}/> Add block</button>
   </div>;
@@ -87,12 +87,12 @@ function GuideTableEditor({ block, onChange }: { block: Extract<GuideBlock, { ty
 function BlockContent({ block, onChange }: { block: GuideBlock; onChange: (block: GuideBlock) => void }) {
   switch (block.type) {
     case "heading": return <>
-      <LabelField label="Heading level"><select aria-label="Heading level" className={guideInput} value={block.level ?? 2} onChange={e => onChange({ ...block, level: e.target.value === "3" ? 3 : 2 })}><option value="2">Section (H2)</option><option value="3">Subheading (H3)</option></select></LabelField>
+      <LabelField label="Heading level"><GuideSelect aria-label="Heading level" value={block.level ?? 2} onChange={e => onChange({ ...block, level: e.target.value === "3" ? 3 : 2 })}><option value="2">Section (H2)</option><option value="3">Subheading (H3)</option></GuideSelect></LabelField>
       <TextField label="Heading" value={block.text} onChange={text => onChange({ ...block, text })} maxLength={GUIDE_LIMITS.short}/>
     </>;
     case "paragraph": return <TextField label="Paragraph" value={block.text} onChange={text => onChange({ ...block, text })} multiline rows={5} maxLength={GUIDE_LIMITS.body}/>;
     case "list": return <>
-      <LabelField label="List style"><select aria-label="List style" className={guideInput} value={block.ordered ? "ordered" : "bullets"} onChange={e => onChange({ ...block, ordered: e.target.value === "ordered" })}><option value="bullets">Bulleted</option><option value="ordered">Numbered</option></select></LabelField>
+      <LabelField label="List style"><GuideSelect aria-label="List style" value={block.ordered ? "ordered" : "bullets"} onChange={e => onChange({ ...block, ordered: e.target.value === "ordered" })}><option value="bullets">Bulleted</option><option value="ordered">Numbered</option></GuideSelect></LabelField>
       <TextItems items={block.items} label="Item" maxItems={GUIDE_LIMITS.items} maxChars={GUIDE_LIMITS.body} onChange={items => onChange({ ...block, items })}/>
     </>;
     case "checklist": return <TextItems items={block.items} label="Checklist item" maxItems={GUIDE_LIMITS.items} maxChars={GUIDE_LIMITS.body} onChange={items => onChange({ ...block, items })}/>;
