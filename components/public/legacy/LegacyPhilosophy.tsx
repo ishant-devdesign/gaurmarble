@@ -8,7 +8,7 @@ export default function LegacyPhilosophy() {
         <div
           className="h-full rounded-3xl bg-center bg-cover w-full min-h-105"
           style={{
-            backgroundImage: "url('/herohand.png')",
+            backgroundImage: "url('/herohand-optimized.webp')",
             backgroundSize: "cover",
             backgroundPosition: "center",
           }}

@@ -7,7 +7,7 @@ export default function LegacyHero() {
           style={{
             height: "-webkit-fill-available",
             backgroundImage:
-              "url('https://tileswale.com/uploads/blog/172655125741_9650_514308.jpg')",
+              "url('/carrara-statuarietto-close-up.jpg')",
             backgroundSize: "cover",
             backgroundPosition: "center",
           }}

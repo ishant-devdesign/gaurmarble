@@ -86,7 +86,7 @@ export default function HomeHero() {
             <div
               className="flex-1 flex rounded-4xl relative"
               style={{
-                backgroundImage: "url('/herohand.png')",
+                backgroundImage: "url('/herohand-optimized.webp')",
                 backgroundSize: "cover",
                 backgroundPosition: "center",
               }}

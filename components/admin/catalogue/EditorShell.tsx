@@ -75,7 +75,7 @@ export default function EditorShell({
           transition={{ duration: reduce ? 0 : 0.3, ease: "easeInOut" }}
           className="bg-card-background rounded-4xl flex-1 h-full p-6"
           style={{
-            backgroundImage: "url('/blackmarble.png')",
+            backgroundImage: "url('/blackmarble-optimized.webp')",
             backgroundSize: "cover",
             backgroundPosition: "center",
           }}
@@ -99,7 +99,7 @@ export default function EditorShell({
       </div>}
       {showPreview&&<motion.div id="mobile-entry-preview" initial={reduce?false:{opacity:0,y:8}} animate={{opacity:1,y:0}}
         transition={{duration:reduce?0:.2}} className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-3xl bg-black px-3 pb-3"
-        style={{backgroundImage:"url('/blackmarble.png')",backgroundSize:"cover",backgroundPosition:"center"}}>
+        style={{backgroundImage:"url('/blackmarble-optimized.webp')",backgroundSize:"cover",backgroundPosition:"center"}}>
         {right}
       </motion.div>}
       {!finished&&<button type="button" aria-expanded={showPreview} aria-controls={showPreview?"mobile-entry-preview":"mobile-entry-editor"}

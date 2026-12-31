@@ -30,7 +30,7 @@ export default function LegacyIconicWork() {
               className="h-full rounded-3xl bg-center bg-cover w-full min-h-64"
               style={{
                 backgroundImage:
-                  "url('https://images.squarespace-cdn.com/content/v1/589249fbe58c62cde02690b5/1613663023408-WPBZAIH1NELDB7E5AOBQ/J371_Marble.jpg'), url('/carrara-statuarietto-close-up.jpg')",
+                  "url('/hero-stone-light.webp')",
                 backgroundSize: "cover",
                 backgroundPosition: "center",
               }}
@@ -42,7 +42,7 @@ export default function LegacyIconicWork() {
               className="h-full rounded-3xl bg-center bg-cover w-full min-h-64"
               style={{
                 backgroundImage:
-                  "url('https://themarbleartstudio.com/wp-content/uploads/2022/08/Patten-Inlay-Work3.jpg'), url('/legacy-dark-marble.webp')",
+                  "url('/hero-stone-warm.webp')",
                 backgroundSize: "cover",
                 backgroundPosition: "center",
               }}
