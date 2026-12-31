@@ -30,6 +30,7 @@ const tags=[
  {id:"group-finish",name:"Finish",icon:"tag",tags:[{id:"polished",name:"Polished"}]},
  {id:"group-thickness",name:"Thickness",icon:"tag",tags:[{id:"thick",name:"20 mm"}]},
  {id:"group-pattern",name:"Pattern",icon:"tag",tags:[{id:"uniform",name:"Uniform"}]},
+ {id:"group-application",name:"Application",icon:"tag",tags:[{id:"floor",name:"Flooring"},{id:"wall",name:"Wall cladding"}]},
 ].map(group=>({...group,slug:group.id,is_system:true,tags:group.tags.map(t=>({...t,slug:t.id}))}));
 const stored="https://afbsvfbbbllhvtskrpus.supabase.co/storage/v1/object/public/catalogue-images/catalogue/entry/current.jpg";
 const other="https://afbsvfbbbllhvtskrpus.supabase.co/storage/v1/object/public/catalogue-images/catalogue/other/photo.jpg";
@@ -97,15 +98,26 @@ test("existing and new editors: guided answers/skip, visual suggestions, save re
   await guide.getByRole("button",{name:"Marble",exact:true}).click();
   await guide.getByRole("button",{name:"Continue"}).click();
   await guide.getByRole("heading",{name:/Which colour/}).waitFor();
-  assert.equal(await guide.getByText("Question 2 of 2",{exact:true}).count(),1);
+  assert.equal(await guide.getByText("Question 2 of 3",{exact:true}).count(),1);
   await guide.getByRole("button",{name:"Beige",exact:true}).click();
+  await guide.getByRole("button",{name:"Continue"}).click();
+  await guide.getByRole("heading",{name:/Where is this stone intended/}).waitFor();
+  await guide.getByRole("button",{name:"Flooring",exact:true}).click();
+  await guide.getByRole("button",{name:"Wall cladding",exact:true}).click();
+  assert.equal(await guide.getByRole("button",{name:"Flooring",exact:true}).getAttribute("aria-pressed"),"true");
   await guide.getByLabel("Optional notes for the public description").fill("Confirmed by owner.");
   await guide.getByRole("button",{name:"Review draft"}).click();
   await guide.getByRole("heading",{name:"Review the draft"}).waitFor();
   console.log("Edit guided answer entered; review opened");
   assert.equal(await guide.getByRole("textbox",{name:"Draft title",exact:true}).inputValue(),"Mango Marble");
+  const reference=guide.getByRole("region",{name:"Material reference"});
+  await reference.waitFor();
+  assert.ok(await reference.getByRole("button",{name:"Include general material note in draft"}).isDisabled());
+  assert.equal(await reference.getByRole("link",{name:"Natural Stone Institute"}).getAttribute("href"),"https://www.naturalstoneinstitute.org/designprofessionals/varieties/marble/");
+  await reference.getByRole("checkbox",{name:/I reviewed the source/}).check();
+  await reference.getByRole("button",{name:"Include general material note in draft"}).click();
   const description=await guide.getByRole("textbox",{name:"Draft description",exact:true}).inputValue();
-  assert.match(description,/beige/);assert.match(description,/Confirmed by owner/);assert.match(description,/Mango Marble/);assert.doesNotMatch(description,/onyx/i);
+  assert.match(description,/Natural Stone Institute/);assert.match(description,/flooring and wall cladding/);assert.match(description,/beige/i);assert.match(description,/Confirmed by owner/);assert.match(description,/Mango Marble/);assert.doesNotMatch(description,/onyx/i);
   await guide.getByRole("button",{name:"Apply reviewed answers"}).click();
   console.log("Applied reviewed answers");
   await guide.waitFor({state:"hidden"});

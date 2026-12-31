@@ -36,7 +36,7 @@ const groups = [
   { id: "types", name: "Material", tags: [{ id:"marble",name:"Marble" }] },
   { id: "surface", name: "Finish", tags: [{ id:"polished",name:"Polished" }] },
   { id: "origin", name: "Origin", tags: [{ id:"italy",name:"Italy" }] },
-  { id: "application", name: "Application", tags: [{ id:"floor",name:"Flooring" }] },
+  { id: "application", name: "Application", tags: [{ id:"floor",name:"Flooring" },{ id:"wall",name:"Wall cladding" }] },
   { id: "size", name: "Thickness", tags: [{ id:"thickness",name:"20 mm" }] },
 ];
 
@@ -55,7 +55,8 @@ test("description uses confirmed current title and tags, not reference identity 
   assert.match(text,/gray tones/);
   assert.match(text,/marble/);
   assert.match(text,/polished finish/);
-  assert.doesNotMatch(text,/Italy|Flooring|20 mm|premium|durable|catalogue attributes|photograph of|Colour:/i);
+  assert.match(text,/flooring/i);
+  assert.doesNotMatch(text,/Italy|20 mm|premium|durable|catalogue attributes|photograph of|Colour:/i);
   assert.notEqual(text,descriptionVariant("My confirmed slab",["grey","marble","polished","italy","floor","thickness"],groups,1));
   assert.equal(descriptionVariant("",["grey"],groups,0),"");
 });
@@ -142,7 +143,7 @@ test("description derives colour, contrast, and directional visual patterns from
   assert.match(text,/Mango/);
   assert.match(text,/white and grey|grey and white/);
   assert.match(text,/light-and-dark contrast/);
-  assert.match(text,/Linear tonal patterns/);
+  assert.match(text,/linear tonal patterns/i);
   assert.match(text,/marble/);
   assert.doesNotMatch(text,/thickness|origin|Italian|polished|certified|durable/);
   const alternate=descriptionVariant("Mango",["marble"],groups,1,beige);
@@ -215,7 +216,9 @@ test("guide asks at most four uncertain fields, skips confirmed tags and keeps n
   const named=buildPhotoGuideQuestions("Mango",["marble","beige"],taxonomy,visual);
   assert.ok(!named.some(q=>["trade-name","types","colors"].includes(q.id)));
   assert.ok(named.some(q=>q.id==="surface"));
-  assert.equal(buildPhotoGuideQuestions("Mango",["marble","beige","polished","thickness"],taxonomy,visual).length,0);
+  const application=buildPhotoGuideQuestions("Mango",["marble","beige","polished","thickness"],taxonomy,visual);
+  assert.equal(application.length,1);assert.equal(application[0].kind,"application");
+  assert.equal(buildPhotoGuideQuestions("Mango",["marble","beige","polished","thickness","floor"],taxonomy,visual).length,0);
 });
 
 test("only validated existing taxonomy answers become proposed tags; notes and Other stay editable text",()=>{
@@ -258,18 +261,64 @@ test("renamed Mango Marble prompts stone-type confirmation and replaces stale On
   assert.equal(materialConflict("Mango Marble",selected,taxonomy),true);
   assert.equal(materialConflict("Mango",selected,taxonomy),false);
   const questions=buildPhotoGuideQuestions("Mango Marble",selected,taxonomy);
-  assert.equal(questions.length,1);
+  assert.equal(questions.length,2);
   assert.equal(questions[0].id,"types");
+  assert.equal(questions[1].id,"application");
   assert.match(questions[0].detail,/Onyx/);
   for(let i=0;i<3;i++)assert.doesNotMatch(descriptionVariant("Mango Marble",selected,taxonomy,i),/onyx/i);
   const draft=buildGuidedDraft({title:"Mango Marble",selectedTagIds:selected,groups:taxonomy,questions,answers:{types:{mode:"tag",id:"marble"}}});
   assert.deepEqual(draft.tagIds,["marble"]);
   assert.deepEqual(draft.removeTagIds,["onyx"]);
-  assert.match(draft.description,/marble stone/i);
+  assert.match(draft.description,/Mango Marble/i);
+  assert.equal((draft.description.match(/marble/gi)||[]).length,1);
   assert.doesNotMatch(draft.description,/onyx/i);
   const other=buildGuidedDraft({title:"Mango Marble",selectedTagIds:selected,groups:taxonomy,questions,answers:{types:{mode:"other",text:"Marble"}}});
   assert.deepEqual(other.tagIds,["marble"]);assert.deepEqual(other.removeTagIds,["onyx"]);
   const skipped=buildGuidedDraft({title:"Mango Marble",selectedTagIds:selected,groups:taxonomy,questions,answers:{types:{mode:"skip"}}});
   assert.doesNotMatch(skipped.description,/onyx/i);
   assert.equal(buildPhotoGuideQuestions("Mango",selected,taxonomy,undefined,true)[0].id,"types");
+});
+
+
+test("confirmed optional application answers support multiple existing tags, other text and skip, not image-inferred uses",()=>{
+  const selected=["marble","grey","polished","thickness"];
+  const questions=buildPhotoGuideQuestions("Mango",selected,groups,patch([120,120,120]));
+  assert.deepEqual(questions.map(q=>q.id),["application"]);
+  const tagged=buildGuidedDraft({title:"Mango",selectedTagIds:selected,groups,questions,answers:{application:{mode:"tags",ids:["floor","unlisted","wall","italy","floor"]}}});
+  assert.deepEqual(tagged.tagIds,["floor","wall"]);
+  assert.match(tagged.description,/flooring and wall cladding/);
+  assert.doesNotMatch(tagged.description,/italy|unlisted|guaranteed|safe|suitable|slip|waterproof/i);
+  const other=buildGuidedDraft({title:"Mango",selectedTagIds:selected,groups,questions,answers:{application:{mode:"other",text:"interior stair risers"}}});
+  assert.deepEqual(other.tagIds,[]);assert.deepEqual(other.confirmedApplications,["interior stair risers"]);
+  assert.match(other.description,/interior stair risers/);
+  const skipped=buildGuidedDraft({title:"Mango",selectedTagIds:selected,groups,questions,answers:{application:{mode:"skip"}},visual:patch([199,174,146])});
+  assert.doesNotMatch(skipped.description,/flooring|wall cladding|intended project uses|projects involving/i);
+  const absent=groups.filter(group=>group.id!=="application");
+  const preferred=buildPhotoGuideQuestions("Mango",selected,absent);
+  assert.equal(preferred[0].id,"confirmed-application");assert.deepEqual(preferred[0].choices,[]);
+  const custom=buildGuidedDraft({title:"Mango",selectedTagIds:selected,groups:absent,questions:preferred,answers:{"confirmed-application":{mode:"other",text:"decorative wall panels"}}});
+  assert.match(custom.description,/decorative wall panels/);
+  assert.deepEqual(custom.tagIds,[]);
+});
+
+test("different confirmed material/use/appearance produces distinct natural copy; regeneration varies without duplicate material in name",()=>{
+  const taxonomy=[...groups,{id:"texture",name:"Pattern",tags:[{id:"striped",name:"Striped"}]}];
+  const first=descriptionVariant("Mango Marble",["marble","beige","polished","floor"],taxonomy,0,patch([199,174,146]));
+  const second=descriptionVariant("Silver Mist",["marble","grey","wall"],taxonomy,0,patch(i=>i%2?[238,238,238]:[65,65,65]));
+  const third=descriptionVariant("Morning Haze",["marble","grey","polished","striped"],taxonomy,0);
+  assert.equal((first.match(/marble/gi)||[]).length,1);
+  assert.match(first,/beige tones/);assert.match(first,/flooring/);
+  assert.match(second,/gray tones/);assert.match(second,/wall cladding/);assert.match(second,/linear tonal patterns/i);
+  assert.match(third,/striped pattern/);
+  assert.notEqual(first,second);assert.notEqual(second,third);
+  assert.equal(first,descriptionVariant("Mango Marble",["marble","beige","polished","floor"],taxonomy,0,patch([199,174,146])));
+  const variants=Array.from({length:6},(_,i)=>descriptionVariant("Mango Marble",["marble","grey","polished"],taxonomy,i));
+  assert.ok(new Set(variants).size>=4);
+  for(const draft of variants) {
+    assert.equal((draft.match(/Mango Marble/g)||[]).length,1);
+    assert.equal((draft.match(/marble/gi)||[]).length,1);
+    assert.match(draft,/gray tones/i);assert.match(draft,/polished finish/i);
+  }
+  const dark=descriptionVariant("Unknown slab",[],taxonomy,0,patch([12,12,12]));
+  assert.doesNotMatch(dark,/black tones|uniform surface|light-and-dark|pattern|finish|origin|outdoor/i);
 });

@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronLeft, ChevronRight, X, Check, ScanEye } from "lucide-react";
-import { buildGuidedDraft, materialConflict, type GuideAnswer, type GuideQuestion, type GuidedDraft, type PhotoDescriptor, type TagGroup } from "@/lib/catalogue/photo-assist";
+import MaterialReferenceCard from "./MaterialReferenceCard";
+import { appendMaterialNote, findMaterialReference, removeMaterialNote } from "@/lib/catalogue/material-reference";
+import { buildGuidedDraft, materialConflict, selectedMaterialNames, type GuideAnswer, type GuideQuestion, type GuidedDraft, type PhotoDescriptor, type TagGroup } from "@/lib/catalogue/photo-assist";
 
 type Props={
   questions:GuideQuestion[]; title:string; selectedTagIds:string[]; groups:TagGroup[]; visual?:PhotoDescriptor;
@@ -21,12 +23,28 @@ export default function PhotoGuideDialog({questions,title,selectedTagIds,groups,
   const [draft,setDraft]=useState<GuidedDraft|null>(null);
   const [direction,setDirection]=useState(1);
   const [variant,setVariant]=useState(0);
+  const [approvedReferenceKey,setApprovedReferenceKey]=useState<string|null>(null);
   const review=index===questions.length;
   const question=questions[index];
-  const conflicted=!!draft&&materialConflict(draft.title,[...new Set([...selectedTagIds,...draft.tagIds])].filter(id=>!draft.removeTagIds?.includes(id)),groups);
+  const effectiveIds=(value:GuidedDraft)=>[...new Set([...selectedTagIds,...value.tagIds])].filter(id=>!value.removeTagIds?.includes(id));
+  const conflicted=!!draft&&materialConflict(draft.title,effectiveIds(draft),groups);
+  const matchFor=(value:GuidedDraft)=>findMaterialReference(value.title,selectedMaterialNames(effectiveIds(value),groups),materialConflict(value.title,effectiveIds(value),groups));
+  const reference=draft?matchFor(draft):null;
+  const included=!!reference&&!!draft?.description.includes(reference.reference.publicNote);
+  const withApprovedNote=(value:GuidedDraft)=>{
+    const match=matchFor(value);
+    return match?.basis==="confirmed-type"&&match.reference.key===approvedReferenceKey?{...value,description:appendMaterialNote(value.description,match),reviewedReferenceKey:match.reference.key}:value;
+  };
   const answer=question?answers[question.id]:undefined;
   const setAnswer=(newAnswer:GuideAnswer)=>{if(question)setAnswers(old=>({...old,[question.id]:newAnswer}));};
-  const generate=(n:number)=>buildGuidedDraft({title,selectedTagIds,groups,visual,questions,answers,note,variant:n});
+  const chosen=(id:string)=>answer?.mode==="tag"?answer.id===id:answer?.mode==="tags"?answer.ids.includes(id):false;
+  const choose=(id:string)=>{
+    if(question?.kind!=="application"){setAnswer({mode:"tag",id});return;}
+    const ids=answer?.mode==="tags"?answer.ids:answer?.mode==="tag"?[answer.id]:[];
+    const next=ids.includes(id)?ids.filter(value=>value!==id):[...ids,id];
+    setAnswer(next.length?{mode:"tags",ids:next}:{mode:"skip"});
+  };
+  const generate=(n:number)=>withApprovedNote(buildGuidedDraft({title,selectedTagIds,groups,visual,questions,answers,note,variant:n}));
 
   useEffect(()=>{
     const element=dialog.current;
@@ -63,28 +81,32 @@ export default function PhotoGuideDialog({questions,title,selectedTagIds,groups,
           <h3 ref={stepHeading} tabIndex={-1} className="text-xl font-medium focus:outline-none">{question.label}</h3>
           <p className="text-sm text-neutral-600">{question.detail}</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label={question.label}>
-            {question.choices.map(choice=><button key={choice.id} type="button" aria-pressed={answer?.mode==="tag"&&answer.id===choice.id} onClick={()=>setAnswer({mode:"tag",id:choice.id})} className={answer?.mode==="tag"&&answer.id===choice.id?action:neutral}>{choice.label}</button>)}
+            {question.choices.map(choice=><button key={choice.id} type="button" aria-pressed={chosen(choice.id)} onClick={()=>choose(choice.id)} className={chosen(choice.id)?action:neutral}>{choice.label}</button>)}
             <button type="button" aria-pressed={answer?.mode==="other"} className={answer?.mode==="other"?action:neutral} onClick={()=>setAnswer({mode:"other",text:answer?.mode==="other"?answer.text:""})}>{question.kind==="name"?"Enter known name":"Other"}</button>
             <button type="button" aria-pressed={answer?.mode==="skip"} className={answer?.mode==="skip"?action:neutral} onClick={()=>setAnswer({mode:"skip"})}>Not sure / skip</button>
           </div>
           {answer?.mode==="other"&&<label className="block text-base">Your confirmed answer<input autoFocus type="text" value={answer.text} maxLength={question.kind==="name"?120:180} onChange={event=>setAnswer({mode:"other",text:event.target.value})} placeholder={question.placeholder} className="mt-1 block w-full min-h-12 rounded-2xl border border-input-border p-3 bg-input-background text-base focus-visible:ring-2 focus-visible:ring-accent"/></label>}
-          {index===questions.length-1&&<label className="block text-base">Optional notes for the public description<textarea value={note} maxLength={400} onChange={event=>setNote(event.target.value)} className="mt-1 block w-full min-h-12 rounded-2xl border border-input-border p-3 bg-input-background text-base" rows={2} placeholder="Only include details you know and want published"/></label>}
+          {index===questions.length-1&&<label className="block text-base">Optional notes for the public description<textarea value={note} maxLength={400} onChange={event=>setNote(event.target.value)} className="mt-1 block w-full min-h-12 rounded-2xl border border-input-border p-3 bg-input-background text-base" rows={2} placeholder="Only confirmed details, e.g. intended use, that you want published"/></label>}
           <div className="flex justify-between items-center gap-2">
             <button type="button" onClick={index?back:onSkip} className={neutral+" flex items-center gap-1"}><ChevronLeft size={15}/>{index?"Back":"Skip all"}</button>
             <button type="button" onClick={next} className={action+" flex items-center gap-1"}>{index===questions.length-1?"Review draft":answer&&answer.mode!=="skip"?"Continue":"Skip question"}<ChevronRight size={15}/></button>
           </div>
         </motion.div>:draft&&<motion.div key="review" custom={direction} variants={variants} initial="enter" animate="center" exit="exit" transition={{duration:reduced?0:.18}} className="space-y-3">
           <h3 ref={stepHeading} tabIndex={-1} className="text-xl font-medium focus:outline-none">Review the draft</h3>
-          <p className="text-sm text-neutral-600">The draft uses measured appearance and your answers. Other/free-text answers remain description details, never new database tags.</p>
+          <p className="text-sm text-neutral-600">The draft uses supported visual details and your confirmed answers. It does not infer an application from a photo. Other/free-text answers remain description details, never new database tags.</p>
           <label className="block text-base">Title<input aria-label="Draft title" value={draft.title} maxLength={120} onChange={event=>setDraft(old=>old?{...old,title:event.target.value}:old)} className="mt-1 block w-full min-h-12 rounded-2xl border border-input-border p-3 bg-input-background text-base"/></label>
           <label className="block text-base">Description<textarea aria-label="Draft description" value={draft.description} onChange={event=>setDraft(old=>old?{...old,description:event.target.value}:old)} className="mt-1 block w-full min-h-12 rounded-2xl border border-input-border p-3 bg-input-background text-base" rows={4}/></label>
+          {reference&&<MaterialReferenceCard key={reference.reference.key+reference.basis} match={reference} included={included} onToggle={()=>{
+            setApprovedReferenceKey(included?null:reference.reference.key);
+            setDraft(old=>old?{...old,description:included?removeMaterialNote(old.description,reference):appendMaterialNote(old.description,reference),reviewedReferenceKey:included?undefined:reference.reference.key}:old);
+          }}/>}
           {conflicted&&<p role="alert" className="text-sm text-amber-800">The title and stone type disagree. Go back to confirm the correct type, or return to manual editing to correct the classification.</p>}
           {!!draft.removeTagIds?.length&&<p className="text-xs text-neutral-600">The previous stone-type tag will be replaced when you apply these answers.</p>}
           {draft.tagIds.length>0&&<div><p className="text-xs text-neutral-600 mb-1">Existing tags selected from your confirmed answers</p><div className="flex flex-wrap gap-1">{groups.flatMap(group=>group.tags).filter(tag=>draft.tagIds.includes(tag.id)).map(tag=><span key={tag.id} className="rounded-full bg-input-background px-3 py-1 text-sm">{tag.name}</span>)}</div></div>}
           <div className="flex flex-wrap gap-2">
             <button type="button" className={neutral} onClick={back}>Back</button>
-            <button type="button" className={neutral} onClick={()=>{const nextVariant=variant+1;setVariant(nextVariant);setDraft(old=>old?buildGuidedDraft({title:old.title,selectedTagIds,groups,visual,questions,answers,note,variant:nextVariant}):generate(nextVariant));}}>Regenerate draft</button>
-            <button type="button" className={action+" flex items-center justify-center gap-2 w-full sm:w-fit"} disabled={conflicted||!draft.title.trim()||!draft.description.trim()} onClick={()=>onApply({...draft,title:draft.title.trim(),description:draft.description.trim()})}><Check size={16}/> Apply reviewed answers</button>
+            <button type="button" className={neutral} onClick={()=>{const nextVariant=variant+1;setVariant(nextVariant);setDraft(old=>old?withApprovedNote(buildGuidedDraft({title:old.title,selectedTagIds,groups,visual,questions,answers,note,variant:nextVariant})):generate(nextVariant));}}>Regenerate draft</button>
+            <button type="button" className={action+" flex items-center justify-center gap-2 w-full sm:w-fit"} disabled={conflicted||!draft.title.trim()||!draft.description.trim()} onClick={()=>onApply({...draft,title:draft.title.trim(),description:draft.description.trim(),reviewedReferenceKey:included?reference?.reference.key:undefined})}><Check size={16}/> Apply reviewed answers</button>
           </div>
           <p className="text-xs text-neutral-600">You must still review required classifications in the normal publishing step.</p>
           <button type="button" className="min-h-11 px-2 text-base underline" onClick={onSkip}>Keep manual editing</button>
