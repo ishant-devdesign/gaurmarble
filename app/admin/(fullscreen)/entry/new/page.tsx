@@ -6,6 +6,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 import EditorShell from "@/components/admin/catalogue/EditorShell";
 import PhotoAssistPanel from "@/components/admin/catalogue/PhotoAssistPanel";
+import StyledCheckbox from "@/components/ui/StyledCheckbox";
 import CatalogueSuccessTransition from "@/components/admin/catalogue/CatalogueSuccessTransition";
 import { catalogueReturnUrl, requireCatalogueMutation } from "@/lib/admin/catalogue-mutations";
 import StepDetails from "@/components/admin/catalogue/StepDetails";
@@ -266,10 +267,12 @@ export default function NewEntryPage() {
     <div>
       <EditorShell
         finished={step === 3}
+        step={step}
         left={
           step === 1 ? (
-            <div className="flex flex-col gap-3 min-h-0 h-full justify-between overflow-y-auto">
-              <p className="text-sm font-medium">Step 1 of 3 · Stone details</p>
+            <div className="flex flex-col gap-2 min-h-0 h-full min-w-0">
+              <p className="shrink-0 text-sm font-medium text-neutral-600" aria-current="step">Step 1 of 3 · Stone details</p>
+              <div data-entry-scroll className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain pr-1 space-y-4">
               <StepDetails
                 serialNumber={state.serialNumber}
                 name={state.name}
@@ -296,19 +299,20 @@ export default function NewEntryPage() {
                   }))
                 }
               />
-
-              <div className="flex justify-between">
+              </div>
+              <div data-entry-actions className="shrink-0 flex items-center justify-between gap-2 border-t border-input-border pt-2">
                 <button
                   onClick={() => state.isDirty ? setShowBackDialog(true) : router.push("/admin/inventory")}
                   className=" whitespace-nowrap
-            text-lg md:text-2xl
-            group-hover:text-white rounded-full bg-gray-100 px-6 py-4 flex items-center gap-2 md:gap-3 hover:bg-black hover:text-gray-100 transition-colors duration-300"
+            text-base md:text-2xl
+            group-hover:text-white rounded-full bg-gray-100 min-h-12 px-3 sm:px-6 py-3 md:py-4 flex items-center gap-1 md:gap-3 hover:bg-black hover:text-gray-100 transition-colors duration-300"
                 >
                   <ChevronLeft className="w-5 md:w-7 h-auto aspect-square" />{" "}
                   Back
                 </button>
 
                 <CustomButton
+                  className="min-h-12"
                   onClick={() => {setTagsConfirmed(false);setStep(2);}}
                   disabled={!isStep1Valid}
                 >
@@ -317,8 +321,9 @@ export default function NewEntryPage() {
               </div>
             </div>
           ) : step === 2 ? (
-            <div className="flex flex-col gap-3 min-h-0 h-full justify-between overflow-y-auto">
-              <p className="text-sm font-medium">Step 2 of 3 · Classification</p>
+            <div className="flex flex-col gap-2 min-h-0 h-full min-w-0">
+              <p className="shrink-0 text-sm font-medium text-neutral-600" aria-current="step">Step 2 of 3 · Classification</p>
+              <div data-entry-scroll className="flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain pr-1 space-y-4">
               {tagError ? <div role="alert" className="p-4 rounded-2xl bg-input-background">{tagError} <button className="rounded-full border px-4 py-2" onClick={()=>setTagRetry(n=>n+1)}>Retry</button></div> : loadingTags ? (
                 <div className="space-y-4">
                   <StepTagsSkeleton />
@@ -341,18 +346,20 @@ export default function NewEntryPage() {
 
               <div className="rounded-2xl border border-badge-border bg-input-background p-3 space-y-2">
                 <p className="text-sm font-medium">Required groups: Color, Thickness, Finish, Stone Type.</p>
-                {missing.length ? <p role="status" className="text-sm">Still needed: {missing.join(", ")}. Select thickness and finish using the actual stone specifications.</p> : <label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={tagsConfirmed} onChange={event=>setTagsConfirmed(event.target.checked)} disabled={savingStep2}/><span>I reviewed and confirm the selected tags describe this stone accurately.</span></label>}
+                {missing.length ? <p role="status" className="text-sm">Still needed: {missing.join(", ")}. Select thickness and finish using the actual stone specifications.</p> : <label className="flex min-h-12 items-start gap-3 rounded-2xl p-2 text-base"><StyledCheckbox checked={tagsConfirmed} onChange={event=>setTagsConfirmed(event.target.checked)} disabled={savingStep2}/><span>I reviewed and confirm the selected tags describe this stone accurately.</span></label>}
               </div>
-              <div className="flex justify-between">
+              </div>
+              <div data-entry-actions className="shrink-0 flex items-center justify-between gap-2 border-t border-input-border pt-2">
                 <button
                   disabled={savingStep2}
                   onClick={() => setStep(1)}
-                  className="rounded-full bg-gray-100 px-6 py-4 flex items-center gap-3 text-2xl hover:bg-black hover:text-gray-100 transition-colors duration-300"
+                  className="rounded-full bg-gray-100 min-h-12 px-3 sm:px-6 py-3 md:py-4 flex items-center gap-1 md:gap-3 text-base md:text-2xl hover:bg-black hover:text-gray-100 transition-colors duration-300"
                 >
                   <ChevronLeft size={24} /> Back
                 </button>
 
                 <CustomButton
+                  className="min-h-12"
                   onClick={handleSaveFromStep2}
                   disabled={savingStep2 || loadingTags || !!tagError || !!missing.length || !tagsConfirmed}
                 >
@@ -368,8 +375,7 @@ export default function NewEntryPage() {
               <h2 role="status" className="text-xl font-thin text-center w-full">
                 Step 3 of 3 · Entry <span className="text-gray-400">published.</span>
               </h2>
-              <div className="flex w-full items-center justify-center h-full min-h-fit p-4">
-                <CatalogueSuccessTransition onComplete={() => router.replace(catalogueReturnUrl(state.entryId))}>
+              <CatalogueSuccessTransition onComplete={() => router.replace(catalogueReturnUrl(state.entryId))}>
                 <EntryPreview
                   serialNumber={state.serialNumber}
                   name={state.name}
@@ -378,13 +384,6 @@ export default function NewEntryPage() {
                   tags={resolvedPreviewTags}
                 />
                 </CatalogueSuccessTransition>
-              </div>
-
-              <div className="text-black">
-                <CustomButton onClick={() => router.replace(catalogueReturnUrl(state.entryId))}>
-                  Done
-                </CustomButton>
-              </div>
             </div>
           ) : (
             <div className="scrollbar-black flex flex-col items-start justify-between text-white w-full h-full rounded-3xl overflow-auto py-6">

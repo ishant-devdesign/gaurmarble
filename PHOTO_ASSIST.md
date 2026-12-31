@@ -12,3 +12,10 @@ The editor can use local visual retrieval to speed up review. It does not identi
 The visual score is a lightweight nearest-neighbour appearance comparison rather than semantic AI. A larger vision model is not included: it would require extra model download/compute, particularly on mobile, and still cannot reliably distinguish geological species from a photo. A future optional semantic classifier would require explicit approval, hardware/support testing and truthful quality measurements.
 
 `node --test tests/photo-assist.test.mjs` exercises pixel descriptors, relative similarity, grounded taxonomy, description generation, URL policy, and GET-only analysis with a no-photo-upload fixture and failure fallback. Browser integration is evaluated separately in the actual wizard.
+
+## Phone workflow
+
+- In Add entry, tap **Take photo** or **Gallery**. The photo adjustment screen opens above the editor, with **Use photo** always within reach; advanced image controls are optional.
+- Tap **Suggest from photo** for the local helper. Review the short questions or choose **Enter details manually**. Visual suggestions can be expanded when needed. Your serial, title and description remain editable; no photo leaves the device during assistance.
+- Use **Show preview** to inspect the card without leaving or resetting the draft. Back/Next/Publish actions stay outside the long form scroll and within the visible viewport.
+- Required tag groups appear first with selection progress. Search by tag name, expand optional groups when useful, and explicitly confirm the required classifications before publication.

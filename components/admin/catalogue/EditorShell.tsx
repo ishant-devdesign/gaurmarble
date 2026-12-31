@@ -2,33 +2,47 @@
 
 import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { ChevronUp } from "lucide-react";
+import { Eye, Pencil } from "lucide-react";
 
 export default function EditorShell({
   left,
   right,
   finished = false,
+  step = 1,
 }: {
   left: React.ReactNode;
   right: React.ReactNode;
   finished?: boolean;
+  step?: number;
 }) {
   const reduce = useReducedMotion();
+  const [transitionStep,setTransitionStep]=useState({step,direction:1});
+  const direction=step===transitionStep.step?transitionStep.direction:step>transitionStep.step?1:-1;
+  if(step!==transitionStep.step)setTransitionStep({step,direction});
+  const editorContent=<motion.div key={step} initial={reduce?false:{opacity:0,y:direction*8,filter:"blur(3px)"}} animate={{opacity:1,y:0,filter:"blur(0px)"}} transition={{duration:reduce?0:.25,ease:[.22,1,.36,1]}} className="h-full min-h-0 min-w-0">{left}</motion.div>;
   const [isMobile, setIsMobile] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [mobileHeight,setMobileHeight]=useState<number|null>(null);
 
   useEffect(() => {
-    const handler = () => setIsMobile(window.innerWidth < 1024);
+    const media=window.matchMedia("(max-width: 1023px)");
+    const handler=()=>setIsMobile(media.matches);
     handler();
-    window.addEventListener("resize", handler);
-    return () => window.removeEventListener("resize", handler);
+    media.addEventListener("change",handler);
+    return()=>media.removeEventListener("change",handler);
   }, []);
 
-  useEffect(() => {
-    if (finished) {
-      setPreviewOpen(true);
-    }
-  }, [finished]);
+  useEffect(()=>{
+    if(!isMobile)return;
+    // On-screen keyboards shrink the visible viewport differently across
+    // browsers. Keep the editor and its action row inside the visible area.
+    const viewport=window.visualViewport;
+    const update=()=>setMobileHeight(Math.round(viewport?.height??window.innerHeight));
+    update();
+    viewport?.addEventListener("resize",update);
+    window.addEventListener("resize",update);
+    return()=>{viewport?.removeEventListener("resize",update);window.removeEventListener("resize",update);};
+  },[isMobile]);
 
   /* ---------------- DESKTOP ---------------- */
   if (!isMobile) {
@@ -50,7 +64,7 @@ export default function EditorShell({
               transition={{ duration: reduce ? 0 : 0.3, ease: "easeInOut" }}
               className="bg-card-background rounded-4xl p-6 mr-3 h-full"
             >
-              {left}
+              {editorContent}
             </motion.div>
           )}
         </AnimatePresence>
@@ -73,74 +87,26 @@ export default function EditorShell({
   }
 
   /* ---------------- MOBILE ---------------- */
+  const showPreview=finished||previewOpen;
   return (
-    <div className="relative h-screen overflow-hidden p-3">
-      {/* TOP: Editor */}
-      <AnimatePresence>
-        {!finished && (
-          <motion.div
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: reduce ? 0 : 0.2 }}
-            className="
-        bg-card-background rounded-4xl p-6
-        h-[calc(100vh-100px)]
-        overflow-y-auto
-      "
-          >
-            {left}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* BOTTOM PREVIEW SHEET */}
-      <AnimatePresence>
-        <motion.div
-          initial={false}
-          animate={{
-            y: finished ? "12px" : previewOpen ? "12px" : "calc(100% - 76px)",
-          }}
-          transition={{
-            ...(reduce ? {duration:0} : {type:"spring",stiffness:320,damping:32} as const),
-          }}
-          className="
-          absolute inset-x-0 bottom-0 z-40
-          bg-card-background mx-2
-          rounded-t-4xl
-          shadow-2xl
-          flex flex-col
-          h-full
-        "
-          style={{
-            backgroundImage: "url('/blackmarble.png')",
-            backgroundSize: "cover",
-            backgroundPosition: "center",
-          }}
-        >
-          {/* HANDLE (always visible) */}
-          <button
-            aria-expanded={previewOpen || finished}
-            disabled={finished}
-            onClick={() => {
-              if (!finished) setPreviewOpen((v) => !v);
-            }}
-            className={`
-    flex flex-col items-center pt-3 shrink-0 overflow-hidden
-    ${finished ? "opacity-0 pointer-events-none h-0" : ""}
-  `}
-          >
-            <ChevronUp
-              className={`transition-transform duration-300 text-white ${
-                previewOpen ? "rotate-180" : ""
-              }`}
-            />
-            <div className="text-white text-sm">Click to see preview</div>
-          </button>
-
-          {/* PREVIEW CONTENT */}
-          <div className="flex-1 overflow-y-auto px-3 pb-4">{right}</div>
-        </motion.div>
-      </AnimatePresence>
+    <div data-mobile-entry-shell className="flex h-dvh min-h-0 min-w-0 flex-col gap-2 overflow-hidden p-2"
+      style={{height:mobileHeight? `${mobileHeight}px` : undefined,paddingBottom:"max(.5rem, env(safe-area-inset-bottom))"}}>
+      {/* The editor stays mounted while inspecting the preview. Only one
+          scrollable pane is visible and its footer is never under a sheet. */}
+      {!finished&&<div id="mobile-entry-editor" hidden={showPreview} inert={showPreview||undefined}
+        className={`min-h-0 min-w-0 flex-1 rounded-3xl bg-card-background p-3 ${showPreview?"hidden":"flex flex-col"}`}>
+        {editorContent}
+      </div>}
+      {showPreview&&<motion.div id="mobile-entry-preview" initial={reduce?false:{opacity:0,y:8}} animate={{opacity:1,y:0}}
+        transition={{duration:reduce?0:.2}} className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-3xl bg-black px-3 pb-3"
+        style={{backgroundImage:"url('/blackmarble.png')",backgroundSize:"cover",backgroundPosition:"center"}}>
+        {right}
+      </motion.div>}
+      {!finished&&<button type="button" aria-expanded={showPreview} aria-controls={showPreview?"mobile-entry-preview":"mobile-entry-editor"}
+        onClick={()=>setPreviewOpen(value=>!value)}
+        className="min-h-12 shrink-0 rounded-full bg-black px-4 py-3 text-base font-medium text-white flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-accent">
+        {showPreview?<><Pencil size={19}/>Back to editing</>:<><Eye size={19}/>Show preview</>}
+      </button>}
     </div>
   );
 }
