@@ -17,7 +17,7 @@ const settings={id,system_email:email,email_app_password:"fixture-secret",smtp_h
 const records=[];
 const groupTags=["Color","Thickness","Finish","Stone Type"].map((name,i)=>({id:`550e8400-e29b-41d4-a716-44665544001${i}`,name,slug:name.toLowerCase().replace(" ","-"),icon:"tag",is_system:true,tags:[{id:`550e8400-e29b-41d4-a716-44665544002${i}`,name:`Fixture ${name}`,slug:`fixture-${i}`}]}));
 let chosenTags=[groupTags[0].tags[0].id];
-const message={id,name:"Fixture Customer",email:"customer@example.invalid",phone:"",message:"Fixture inquiry",created_at:"2026-12-30T00:00:00Z",status:"new",deleted_at:null,quote_items:[],notification_status:"sent",notification_message_id:"<real-admin@fixture.invalid>",notification_mailbox_provider:"gmail"};
+const message={id,name:"Fixture Customer",email:"customer@example.invalid",phone:"",message:"Fixture inquiry",created_at:"2026-12-30T00:00:00Z",status:"new",deleted_at:null,quote_items:[{id,name:"Fixture Granite",serial_number:"M-01",quantity:"2 slabs",notes:"Matte"}],notification_status:"sent",notification_message_id:"<real-admin@fixture.invalid>",notification_mailbox_provider:"gmail"};
 const fixture=createServer(async(req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1:54321");
  const send=(data,status=200,headers={})=>{res.writeHead(status,{"Content-Type":"application/json",...headers});res.end(JSON.stringify(data));};
@@ -85,6 +85,15 @@ test("authenticated browser inbox: accepted Gmail reference, legacy/Zoho fallbac
   assert.equal(await page.getByRole("link",{name:"Compose new reply"}).getAttribute("href"),"mailto:customer@example.invalid");
   await page.getByText("Message-ID reference",{exact:true}).click();
   await page.getByText("<real-admin@fixture.invalid>",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Share via WhatsApp"}).click();
+  const share=page.getByRole("textbox",{name:"Inquiry message to share"});
+  assert.match(await share.inputValue(),/Fixture Granite/);
+  assert.match(await share.inputValue(),/2 slabs/);
+  const whatsapp=page.getByRole("link",{name:"Open WhatsApp",exact:true});
+  const whatsappUrl=new URL(await whatsapp.getAttribute("href"));
+  assert.equal(whatsappUrl.origin,"https://wa.me");
+  assert.equal(whatsappUrl.pathname,"/");
+  assert.match(whatsappUrl.searchParams.get("text"),/Fixture Customer/);
   // No external link is activated.
   message.notification_mailbox_provider="zoho_in";
   await show();

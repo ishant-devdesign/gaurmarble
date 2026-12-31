@@ -1,6 +1,5 @@
 import { getTagGroupIcon } from "@/lib/constants/icons";
-import { ImageOff } from "lucide";
-import { Hash, ImageOffIcon } from "lucide-react";
+import { Hash, ImageOffIcon, Plus, Check } from "lucide-react";
 
 type TagShape = {
   id: string;
@@ -13,7 +12,7 @@ type TagShape = {
 
 type Props = {
   shortlisted?: boolean;
-  onShortlist?: () => void;
+  onShortlist?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   entry: {
     serial_number: string;
     name: string;
@@ -25,9 +24,9 @@ type Props = {
 
 export default function PublicEntryPreview({ entry, shortlisted, onShortlist }: Props) {
   return (
-    <div className="flex flex-col max-w-md bg-card-background text-foreground p-2 rounded-4xl w-full">
+    <article data-public-stone className="flex flex-col h-full min-w-0 bg-card-background text-foreground p-2 rounded-4xl w-full">
       {/* Image */}
-      <div className="relative aspect-square overflow-hidden rounded-3xl bg-gray-100">
+      <div className="relative shrink-0 aspect-square overflow-hidden rounded-3xl bg-gray-100">
         {entry.image_url ? (
           <img
             src={entry.image_url}
@@ -47,8 +46,8 @@ export default function PublicEntryPreview({ entry, shortlisted, onShortlist }: 
         </span>
       </div>
 
-      <div className="flex flex-col gap-2 p-1 pt-3">
-        <div className="font-semibold text-2xl">{entry.name}</div>
+      <div className="flex flex-1 flex-col gap-2 p-1 pt-3">
+        <div className="font-semibold text-2xl break-words">{entry.name}</div>
 
         {entry.description && (
           <div className="text-md text-gray-600">{entry.description}</div>
@@ -107,8 +106,8 @@ export default function PublicEntryPreview({ entry, shortlisted, onShortlist }: 
             ))}
           </div>
         )}
-        {onShortlist && <button type="button" aria-pressed={!!shortlisted} onClick={onShortlist} className="self-start rounded-full px-4 py-2 border border-badge-border bg-background hover:bg-input-background">{shortlisted ? "Remove from shortlist" : "Add to shortlist"}</button>}
+        {onShortlist && <div className="mt-auto pt-3"><button type="button" aria-pressed={!!shortlisted} onClick={onShortlist} className={`flex w-fit items-center gap-2 rounded-full px-4 py-2.5 border text-sm font-medium motion-safe:transition-all focus-visible:ring-2 focus-visible:ring-accent ${shortlisted?"bg-black text-white border-black":"border-badge-border bg-background hover:bg-black hover:text-white"}`}>{shortlisted?<Check size={17}/>:<Plus size={17}/>} {shortlisted ? "Remove from shortlist" : "Add to shortlist"}</button></div>}
       </div>
-    </div>
+    </article>
   );
 }

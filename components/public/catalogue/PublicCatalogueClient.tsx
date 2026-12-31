@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { motion, useReducedMotion } from "framer-motion";
 import { useSearchParams } from "next/navigation";
 import revealStyles from "@/components/ui/skeleton/Skeleton.module.css";
 import FiltersBar from "./FiltersBar";
 import PublicEntryPreview from "./PublicEntryPreview";
 import PublicEntrySkeleton from "./PublicEntrySkeleton";
-import QuoteShortlist, { type ShortlistItem } from "./QuoteShortlist";
+import QuoteShortlist, { SHORTLIST_TRIGGER_ID, type ShortlistItem } from "./QuoteShortlist";
 import { trackAnalytics } from "@/lib/analytics/events";
 import { MAX_QUOTE_ITEMS } from "@/lib/inquiry/validation";
 
@@ -43,6 +45,11 @@ type CatalogueEntry = {
 };
 
 const PAGE_SIZE = 6;
+function approvedShortlistImage(url:unknown):string|null{
+  if(typeof url!=="string"||url.length>2048)return null;
+  try{const parsed=new URL(url,window.location.origin);return (parsed.origin===window.location.origin||parsed.hostname==="afbsvfbbbllhvtskrpus.supabase.co"&&parsed.protocol==="https:"&&parsed.pathname.startsWith("/storage/v1/object/public/"))?parsed.href:null;}catch{return null;}
+}
+type Flight={key:number;url:string;from:DOMRect;to:DOMRect};
 
 type FiltersState = {
   tagIds: string[];
@@ -62,7 +69,7 @@ export default function PublicCatalogueClient() {
         setShortlist(stored.filter(item => item && typeof item.id === "string" &&
           /^[0-9a-f-]{36}$/i.test(item.id) && !seen.has(item.id) && seen.add(item.id) &&
           typeof item.name === "string" && typeof item.serial_number === "string")
-          .slice(0, MAX_QUOTE_ITEMS).map(item => ({ id: item.id, name: item.name.slice(0, 200), serial_number: item.serial_number.slice(0, 100), quantity: typeof item.quantity === "string" ? item.quantity.slice(0,120) : "", notes: typeof item.notes === "string" ? item.notes.slice(0,300) : "" })));
+          .slice(0, MAX_QUOTE_ITEMS).map(item => ({ id: item.id, name: item.name.slice(0, 200), serial_number: item.serial_number.slice(0, 100), quantity: typeof item.quantity === "string" ? item.quantity.slice(0,120) : "", notes: typeof item.notes === "string" ? item.notes.slice(0,300) : "", image_url:approvedShortlistImage(item.image_url), details:Array.isArray(item.details)?item.details.filter((tag:unknown)=>typeof tag==="string").slice(0,12).map((tag:string)=>tag.slice(0,100)):[] })));
       }
     } catch { /* storage unavailable */ }
     setLoadedShortlist(true);
@@ -71,12 +78,22 @@ export default function PublicCatalogueClient() {
     if (loadedShortlist) try { localStorage.setItem("gaur-stone-shortlist-v1", JSON.stringify(shortlist)); } catch { /* storage unavailable */ }
   }, [shortlist, loadedShortlist]);
   const [shortlistNotice, setShortlistNotice] = useState("");
-  function toggleShortlist(entry: CatalogueEntry) {
+  const [flights,setFlights]=useState<Flight[]>([]);
+  const nextFlight=useRef(0);
+  const reduceMotion=useReducedMotion();
+  function toggleShortlist(entry: CatalogueEntry,event:React.MouseEvent<HTMLButtonElement>) {
     if (shortlist.some(item => item.id === entry.id)) {
       setShortlist(previous => previous.filter(item => item.id !== entry.id));
       setShortlistNotice("Stone removed from shortlist.");
     } else if (shortlist.length < MAX_QUOTE_ITEMS) {
-      setShortlist(previous => [...previous, { id: entry.id, name: entry.name, serial_number: entry.serial_number }]);
+      const url=approvedShortlistImage(entry.image_url);
+      setShortlist(previous => previous.some(item=>item.id===entry.id)||previous.length>=MAX_QUOTE_ITEMS?previous:[...previous,{id:entry.id,name:entry.name,serial_number:entry.serial_number,image_url:url,details:entry.tags.map(tag=>tag.name).slice(0,12)}]);
+      const image=event.currentTarget.closest("[data-public-stone]")?.querySelector("img");
+      const button=document.getElementById(SHORTLIST_TRIGGER_ID);
+      if(!reduceMotion&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches&&url&&image&&button){
+        const from=image.getBoundingClientRect(),to=button.getBoundingClientRect();
+        if(from.width>0&&to.width>0)setFlights(old=>[...old.slice(-3),{key:++nextFlight.current,url,from,to}]);
+      }
       trackAnalytics("shortlist_add", { item_type: "stone" });
       setShortlistNotice("Stone added to shortlist.");
     } else setShortlistNotice("Shortlist is full. Remove a stone first.");
@@ -236,6 +253,7 @@ export default function PublicCatalogueClient() {
   return (
     <div className="max-w-7xl mx-auto flex flex-col gap-3 w-full">
       <QuoteShortlist items={shortlist} setItems={setShortlist} />
+      {flights.length>0&&createPortal(flights.map(({key,url,from,to})=><motion.img key={key} src={url} alt="" aria-hidden="true" data-shortlist-flight className="fixed pointer-events-none rounded-3xl shadow-xl object-cover origin-center z-[60]" style={{top:from.top,left:from.left,width:from.width,height:from.height}} initial={{x:0,y:0,scale:1,opacity:.95}} animate={{x:[0,(to.left+to.width/2-from.left-from.width/2)*.55,to.left+to.width/2-from.left-from.width/2],y:[0,(to.top+to.height/2-from.top-from.height/2)*.55-55,to.top+to.height/2-from.top-from.height/2],scale:[1,.32,.08],rotate:[0,-5,0],opacity:[.95,.9,0]}} transition={{duration:.68,ease:[.22,1,.36,1],times:[0,.56,1]}} onAnimationComplete={()=>setFlights(old=>old.filter(flight=>flight.key!==key))}/>),document.body)}
       <p role="status" className="sr-only">{shortlistNotice}</p>
       <FiltersBar
         tagGroups={tagGroups}
@@ -265,7 +283,7 @@ export default function PublicCatalogueClient() {
 
         {/* Real entries */}
         {entries.map((entry,index) => (
-          <div key={entry.id} className={revealStyles.reveal} style={{animationDelay:`${Math.min(index,5)*20}ms`}}><PublicEntryPreview entry={entry} shortlisted={shortlist.some(item => item.id === entry.id)} onShortlist={() => toggleShortlist(entry)} /></div>
+          <div key={entry.id} className={`${revealStyles.reveal} h-full min-w-0`} style={{animationDelay:`${Math.min(index,5)*20}ms`}}><PublicEntryPreview entry={entry} shortlisted={shortlist.some(item => item.id === entry.id)} onShortlist={event => toggleShortlist(entry,event)} /></div>
         ))}
 
         {/* Load-more skeletons */}
