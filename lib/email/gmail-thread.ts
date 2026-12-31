@@ -6,7 +6,7 @@ import { normalizeMessageId } from "./notification-thread.ts";
 export function gmailThreadUrl(decimal: unknown, mailbox: string): string | null {
   if (typeof decimal !== "string" || !/^\d{1,20}$/.test(decimal) || !/^[a-z0-9.+_-]+@(?:gmail|googlemail)\.com$/i.test(mailbox)) return null;
   const id = BigInt(decimal);
-  if (id <= 0n || id > 18446744073709551615n) return null;
+  if (id <= BigInt(0) || id > BigInt("18446744073709551615")) return null;
   const url = new URL("https://mail.google.com/mail/");
   url.searchParams.set("authuser",mailbox);
   return url.toString()+"#all/"+id.toString(16);
