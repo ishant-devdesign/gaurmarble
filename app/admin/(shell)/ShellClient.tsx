@@ -10,11 +10,11 @@ function ContentTransition({ children, direction, leaving }: { children: React.R
   const reduced = useReducedMotion();
   return <motion.div
     inert={leaving && !reduced} aria-hidden={leaving && !reduced || undefined}
-    initial={reduced ? false : {opacity:0, y:direction*6, filter:"blur(4px)"}}
+    initial={reduced ? false : {opacity:0, y:direction*7, scale:.995, filter:"blur(4px)"}}
     animate={leaving&&!reduced
-      ? {opacity:0,y:direction*-5,filter:"blur(3px)"}
-      : {opacity:1,y:0,filter:"blur(0px)",transitionEnd:{filter:"none"}}}
-    transition={{ duration: reduced ? 0 : leaving ? .10 : .20, ease: "easeOut" }}
+      ? {opacity:[1,.55,.08],y:[0,direction*-2,direction*-5],scale:[1,.999,.998],filter:["blur(0px)","blur(1px)","blur(3px)"]}
+      : reduced ? {opacity:1,y:0,scale:1,filter:"none"} : {opacity:[0,.72,1],y:[direction*7,direction*1.5,0],scale:[.995,.999,1],filter:["blur(4px)","blur(1px)","blur(0px)"],transitionEnd:{filter:"none"}}}
+    transition={reduced ? {duration:0} : {duration:leaving?.12:.24,times:[0,.6,1],ease:[.22,1,.36,1]}}
     className="flex flex-col min-h-0 flex-1 h-full"
   >{children}</motion.div>;
 }
@@ -44,7 +44,7 @@ export default function ShellClient({
     const delta=Math.sign(adminRoutes.indexOf(href)-currentIndex);
     if(reduced){setOutgoing(null);router.push(href);return;}
     setOutgoing({source:pathname,direction:delta});
-    exitTimer.current=setTimeout(()=>{router.push(href);exitTimer.current=setTimeout(()=>{exitTimer.current=null;setOutgoing(null);},1500);},100);
+    exitTimer.current=setTimeout(()=>{router.push(href);exitTimer.current=setTimeout(()=>{exitTimer.current=null;setOutgoing(null);},1500);},120);
   }
   useEffect(()=>{
     setOutgoing(null);

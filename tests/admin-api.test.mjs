@@ -48,7 +48,7 @@ const fixture=createServer(async(req,res)=>{
  }
  return send({error:"Fixture got unexpected request",path:url.pathname},404);
 });
-test("admin settings projection preserves password; tag count uses pre-pagination filter; delete only from bin", {timeout:45000},async()=>{
+test("admin settings projection preserves password; tag count uses pre-pagination filter; delete only from bin", {timeout:90000},async()=>{
  fixture.listen(54321,"127.0.0.1"); await once(fixture,"listening");
  const app=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","54322"],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54321",NEXT_PUBLIC_SUPABASE_ANON_KEY:"test-only",SUPABASE_SERVICE_ROLE_KEY:"test-only",NEXT_TELEMETRY_DISABLED:"1"},stdio:["ignore","pipe","pipe"]});
  let logs="";app.stdout.on("data",x=>logs+=x);app.stderr.on("data",x=>logs+=x);
@@ -75,6 +75,44 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
     const {chromium}=await import(process.env.GAUR_PLAYWRIGHT_MODULE);
     const browser=await chromium.launch({executablePath:process.env.GAUR_CHROMIUM_PATH||"/usr/bin/chromium",headless:true,args:["--no-sandbox"]});
     try{
+      const normal=await browser.newContext({viewport:{width:1536,height:900},reducedMotion:"no-preference"});
+      await normal.addCookies([{name:"sb-127-auth-token",value:cookie.split("=").slice(1).join("="),domain:"127.0.0.1",path:"/"}]);
+      await normal.route("**/*",route=>route.request().url().startsWith("http://127.0.0.1:")?route.continue():route.abort());
+      const motionPage=await normal.newPage();
+      await motionPage.goto("http://127.0.0.1:54322/admin/messages");
+      await motionPage.getByRole("heading",{name:"Inquiries",exact:true}).waitFor();
+      await motionPage.waitForTimeout(300);
+      const sampleMove=async label=>motionPage.evaluate(label=>new Promise(resolve=>{
+        const aside=document.querySelector("aside");
+        const sidebar=aside.getBoundingClientRect(); const frames=[];
+        const button=[...aside.querySelectorAll("button")].find(el=>el.innerText.trim()===label);
+        button.click();
+        const start=performance.now();
+        function frame(){
+          const panel=document.querySelector("main > div");
+          if(panel){
+            const style=getComputedStyle(panel),bounds=aside.getBoundingClientRect();
+            frames.push({y:new DOMMatrixReadOnly(style.transform==="none"?undefined:style.transform).m42,opacity:Number(style.opacity),blur:style.filter,sidebar:[bounds.x,bounds.y,bounds.width,bounds.height],inert:panel.inert,path:location.pathname});
+          }
+          if(performance.now()-start<1400)requestAnimationFrame(frame);else resolve({frames,sidebar:[sidebar.x,sidebar.y,sidebar.width,sidebar.height]});
+        }
+        requestAnimationFrame(frame);
+      }),label);
+      const down=await sampleMove("Settings");
+      await motionPage.getByText("New Email App Password (leave blank to keep existing)").waitFor();
+      const up=await sampleMove("Messages");
+      await motionPage.getByRole("heading",{name:"Inquiries",exact:true}).waitFor();
+      for(const result of [down,up]){
+        assert.ok(result.frames.every(frame=>JSON.stringify(frame.sidebar)===JSON.stringify(result.sidebar)),"sidebar moved");
+        assert.ok(result.frames.some(frame=>frame.blur.includes("blur(")&&frame.opacity<1),"blur transition missing");
+        assert.equal(result.frames.at(-1).inert,false);
+      }
+      assert.ok(down.frames.some(frame=>frame.path==="/admin/messages"&&frame.y<-.25),"downward exit should move up");
+      assert.ok(down.frames.some(frame=>frame.path==="/admin/settings"&&frame.y>.25),"downward entrance should start below");
+      assert.ok(up.frames.some(frame=>frame.path==="/admin/settings"&&frame.y>.25),"upward exit should move down");
+      assert.ok(up.frames.some(frame=>frame.path==="/admin/messages"&&frame.y<-.25),"upward entrance should start above");
+      console.log("Directional motion evidence",JSON.stringify({down:{minY:Math.min(...down.frames.map(f=>f.y)),maxY:Math.max(...down.frames.map(f=>f.y))},up:{minY:Math.min(...up.frames.map(f=>f.y)),maxY:Math.max(...up.frames.map(f=>f.y))},sidebarStable:true}));
+      await normal.close();
       const context=await browser.newContext({viewport:{width:1280,height:820},reducedMotion:"reduce"});
       await context.addCookies([{name:"sb-127-auth-token",value:cookie.split("=").slice(1).join("="),domain:"127.0.0.1",path:"/"}]);
       await context.route("**/*",route=>route.request().url().startsWith("http://127.0.0.1:")?route.continue():route.abort());
