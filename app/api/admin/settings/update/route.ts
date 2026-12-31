@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     .from("system_settings")
     .update({
       system_email,
-      email_app_password,
+      ...(typeof email_app_password === "string" && email_app_password.trim() ? { email_app_password: email_app_password.trim() } : {}),
       smtp_host,
       smtp_port,
       smtp_secure,

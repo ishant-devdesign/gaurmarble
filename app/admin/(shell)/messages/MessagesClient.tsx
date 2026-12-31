@@ -22,6 +22,7 @@ import AnimatedCheckbox from "@/components/ui/AnimatedCheckbox";
 import { MessageRowSkeleton } from "@/components/admin/messages/MessageRowSkeleton";
 import Scrollbar from "@/components/ui/Scrollbar";
 import { createSupabaseClient } from "@/lib/supabase/client";
+import type { QuoteItem } from "@/lib/inquiry/validation";
 import { useNow } from "@/components/hooks/useNow";
 
 type Message = {
@@ -33,6 +34,8 @@ type Message = {
   created_at: string;
   status: "new" | "read" | "archived";
   deleted_at?: string | null;
+  quote_items?: QuoteItem[] | null;
+  notification_status?: string | null;
 };
 
 type View = "inbox" | "unread" | "archived" | "bin";
@@ -683,13 +686,13 @@ export default function MessagesClient() {
           <div className="flex flex-wrap gap-2 mt-3">
             <div className="flex items-center gap-2 text-sm bg-input-background px-3 py-1 rounded-full">
               <Mail className="w-4" />
-              {m.email}
+              <a href={`mailto:${m.email}`}>{m.email}</a>
             </div>
 
             {m.phone && (
               <div className="flex items-center gap-2 text-sm bg-input-background px-3 py-1 rounded-full">
                 <Phone className="w-4" />
-                {m.phone}
+                <a href={`tel:${m.phone}`}>{m.phone}</a>
               </div>
             )}
           </div>
@@ -697,9 +700,22 @@ export default function MessagesClient() {
 
         <hr className="my-3 border border-badge-border w-full" />
 
+        {!!m.quote_items?.length && (
+          <section aria-label="Requested stones" className="flex flex-col gap-3">
+            <h4 className="font-medium text-lg">Quote request: {m.quote_items.length} stones</h4>
+            {m.quote_items.map(item => <div key={item.id} className="rounded-xl border border-badge-border bg-input-background p-3">
+              <p className="font-semibold">{item.name} <span className="font-normal opacity-70">#{item.serial_number}</span></p>
+              {item.quantity && <p className="text-sm break-words">Quantity / size: {item.quantity}</p>}
+              {item.notes && <p className="text-sm break-words">Notes: {item.notes}</p>}
+            </div>)}
+          </section>
+        )}
+        {!!m.notification_status && (
+          <p role="status" className="text-sm opacity-70">Email notification: {m.notification_status === "sent" ? "sent" : m.notification_status === "admin_sent" ? "received by team; customer confirmation incomplete" : m.notification_status === "failed" ? "failed; inquiry safely saved" : "pending"}</p>
+        )}
         {/* MESSAGE BODY */}
         <div className="prose max-w-none whitespace-pre-wrap">
-          {m.message.split("\n").map((line, i) => (
+          {(m.message ?? "").split("\n").map((line, i) => (
             <p key={i}>{line}</p>
           ))}
         </div>
@@ -715,7 +731,7 @@ export default function MessagesClient() {
           <div className="flex flex-col gap-1 md:gap-3">
             {/* Title */}
             <div className="flex-1 text-5xl md:text-7xl font-light py-1 h-full">
-              Messages
+              Inquiries
             </div>
             {/* Tabs */}
             <div className="flex h-fit items-center justify-around">

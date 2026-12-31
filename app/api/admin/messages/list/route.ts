@@ -9,7 +9,8 @@ export async function GET(req: Request) {
     const supabase = await createSupabaseServerClient();
 
     const { searchParams } = new URL(req.url);
-    const limit = Number(searchParams.get("limit") ?? 20);
+    const requestedLimit = Number(searchParams.get("limit") ?? 20);
+    const limit = Number.isFinite(requestedLimit) ? Math.min(100, Math.max(1, Math.floor(requestedLimit))) : 20;
 
     // cursor (composite)
     const cursorCreatedAt = searchParams.get("cursorCreatedAt");
@@ -35,7 +36,9 @@ export async function GET(req: Request) {
         message,
         created_at,
         status,
-        deleted_at
+        deleted_at,
+        quote_items,
+        notification_status
       `
       )
       // stable ordering
@@ -106,6 +109,8 @@ export async function GET(req: Request) {
         created_at: e.created_at,
         status: e.status,
         deleted_at: e.deleted_at,
+        quote_items: e.quote_items,
+        notification_status: e.notification_status,
       })),
       hasMore,
       unreadCount: (count ?? 0) as number,

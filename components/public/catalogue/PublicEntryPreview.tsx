@@ -12,6 +12,8 @@ type TagShape = {
 };
 
 type Props = {
+  shortlisted?: boolean;
+  onShortlist?: () => void;
   entry: {
     serial_number: string;
     name: string;
@@ -21,7 +23,7 @@ type Props = {
   };
 };
 
-export default function PublicEntryPreview({ entry }: Props) {
+export default function PublicEntryPreview({ entry, shortlisted, onShortlist }: Props) {
   return (
     <div className="flex flex-col max-w-md bg-card-background text-foreground p-2 rounded-4xl w-full">
       {/* Image */}
@@ -105,6 +107,7 @@ export default function PublicEntryPreview({ entry }: Props) {
             ))}
           </div>
         )}
+        {onShortlist && <button type="button" aria-pressed={!!shortlisted} onClick={onShortlist} className="self-start rounded-full px-4 py-2 border border-badge-border bg-background hover:bg-input-background">{shortlisted ? "Remove from shortlist" : "Add to shortlist"}</button>}
       </div>
     </div>
   );

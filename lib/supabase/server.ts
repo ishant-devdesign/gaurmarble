@@ -44,17 +44,11 @@ export async function createSupabaseServerClientWithCookies() {
         },
         // IMPORTANT: next/headers cookieStore.set expects a single object argument.
         // e.g. cookieStore.set({ name, value, path, ...options })
-        setAll(
-          cookiesToSet: Array<{ name: string; value: string; options?: any }>,
-        ) {
+        setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value, options }) => {
             // merge options into the object form expected by cookieStore.set
             cookieStore.set({ name, value, ...(options || {}) });
           });
-        },
-        // optional helper to remove cookies if needed
-        removeAll(names: string[]) {
-          names.forEach((name) => cookieStore.delete(name));
         },
       },
     },

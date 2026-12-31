@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function POST(req: Request) {
   try {
+    await requireAdmin();
     const { ids } = await req.json();
     if (!ids?.length) {
       return NextResponse.json({ error: "No ids" }, { status: 400 });

@@ -20,7 +20,9 @@ export default async function SettingsPage() {
   return (
     <SettingsClient
       initialSettings={{
-        ...settings,
+        id: settings.id, system_email: settings.system_email, smtp_host: settings.smtp_host,
+        smtp_port: settings.smtp_port, smtp_secure: settings.smtp_secure,
+        from_name: settings.from_name, reply_to: settings.reply_to,
         provider: settings?.provider ?? "gmail",
       }}
     />

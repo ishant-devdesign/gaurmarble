@@ -240,7 +240,7 @@ export default function SettingsClient({
     setSaving(true);
 
     try {
-      await fetch("/api/admin/settings/update", {
+      const res = await fetch("/api/admin/settings/update", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -252,6 +252,7 @@ export default function SettingsClient({
         }),
       });
 
+      if (!res.ok) throw new Error("Failed to save settings");
       showAlert("Settings saved", "success");
       loadSettings();
     } catch {
@@ -281,7 +282,7 @@ export default function SettingsClient({
             />
 
             <PasswordInput
-              label="Email App Password"
+              label="New Email App Password (leave blank to keep existing)"
               value={settings.email_app_password ?? ""}
               onChange={(v) =>
                 setSettings({ ...settings, email_app_password: v })

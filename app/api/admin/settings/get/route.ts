@@ -20,5 +20,5 @@ export async function GET() {
     );
   }
 
-  return NextResponse.json({ settings: data });
+  return NextResponse.json({ settings: { id: data.id, system_email: data.system_email, smtp_host: data.smtp_host, smtp_port: data.smtp_port, smtp_secure: data.smtp_secure, from_name: data.from_name, reply_to: data.reply_to, provider: data.provider ?? "gmail" } });
 }
