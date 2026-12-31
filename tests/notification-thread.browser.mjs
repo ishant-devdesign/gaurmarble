@@ -7,10 +7,12 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 const id="550e8400-e29b-41d4-a716-446655440000", tag="550e8400-e29b-41d4-a716-446655440001";
 const email="admin@example.invalid";
+const sessionId="550e8400-e29b-41d4-a716-446655440099";
 const user={id,aud:"authenticated",role:"authenticated",email,created_at:"2026-01-01T00:00:00Z",app_metadata:{},user_metadata:{}};
 const encode=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
-const token=`${encode({alg:"HS256",typ:"JWT"})}.${encode({sub:id,email,exp:Math.floor(Date.now()/1000)+3600})}.dummy`;
-const cookie=`sb-127-auth-token=base64-${encode({access_token:token,refresh_token:"dummy",expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,token_type:"bearer",user})}`;
+const token=`${encode({alg:"HS256",typ:"JWT"})}.${encode({sub:id,email,session_id:sessionId,role:"authenticated",exp:Math.floor(Date.now()/1000)+3600})}.ZHVtbXk`;
+const authSession={access_token:token,refresh_token:"dummy",expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,token_type:"bearer",user};
+const cookie=`sb-127-auth-token=base64-${encode(authSession)}`;
 const settings={id,system_email:email,email_app_password:"fixture-secret",smtp_host:"smtp.zoho.in",smtp_port:587,smtp_secure:false,from_name:"Fixture",reply_to:null};
 const records=[];
 const groupTags=["Color","Thickness","Finish","Stone Type"].map((name,i)=>({id:`550e8400-e29b-41d4-a716-44665544001${i}`,name,slug:name.toLowerCase().replace(" ","-"),icon:"tag",is_system:true,tags:[{id:`550e8400-e29b-41d4-a716-44665544002${i}`,name:`Fixture ${name}`,slug:`fixture-${i}`}]}));
@@ -20,6 +22,16 @@ const fixture=createServer(async(req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1:54321");
  const send=(data,status=200,headers={})=>{res.writeHead(status,{"Content-Type":"application/json",...headers});res.end(JSON.stringify(data));};
  if(url.pathname==="/auth/v1/user") return send(user);
+ if(url.pathname==="/auth/v1/verify"||url.pathname==="/auth/v1/token") return send(authSession);
+ if(url.pathname==="/auth/v1/logout") return send({},204);
+ if(url.pathname==="/rest/v1/rpc/gaur_record_admin_session"){
+   let raw="";for await(const chunk of req)raw+=chunk;
+   const body=JSON.parse(raw);records.push({path:url.pathname,body});
+   return send(body.p_session_id===sessionId&&body.p_user_id===id);
+ }
+ if(url.pathname==="/rest/v1/rpc/gaur_cleanup_admin_sessions")return send(null);
+ if(url.pathname==="/rest/v1/admin_owners") return send([]);
+ if(url.pathname==="/rest/v1/admin_login_sessions")return send([{session_id:sessionId,user_id:id,email,device:"Computer",browser:"Chrome",operating_system:"Windows",ip_address:"203.0.113.1",city:"Delhi",region:"DL",country:"IN",login_at:"2026-12-30T00:00:00Z",first_seen_at:"2026-12-30T00:00:00Z",last_active_at:"2026-12-31T00:00:00Z",ended_at:null,end_reason:null}]);
  if(url.pathname==="/rest/v1/admin_emails") return send({id});
  if(url.pathname==="/rest/v1/system_settings"&&req.method==="GET"){
    const fields=url.searchParams.get("select").split(",");
@@ -90,7 +102,8 @@ test("authenticated browser inbox: accepted Gmail reference, legacy/Zoho fallbac
   await show();
   await page.getByText("No accepted email reference is recorded.",{exact:false}).waitFor();
   assert.equal(await page.getByRole("button",{name:"Copy subject"}).count(),0);
-  console.log("Verified real rendered Gmail search, Zoho fallback, legacy current mailbox, failed delivery fallback, and explicit new reply; no link activated.");
+  assert.ok(records.some(record=>record.path==="/rest/v1/rpc/gaur_record_admin_session" && record.body.p_session_id===sessionId && record.body.p_user_id===id), "authenticated browser must pass the new session-record guard");
+  console.log("Verified real rendered Gmail search, Zoho fallback, legacy current mailbox, failed delivery fallback, and explicit new reply; authenticated session guard passed; no link activated.");
  }catch(err){throw new Error(`Browser fixture failed: ${err.message}\n${logs}`);}
  finally{await browser.close();app.kill("SIGTERM");fixture.closeAllConnections();fixture.close();}
 });
