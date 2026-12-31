@@ -16,7 +16,7 @@ export const getPublishedGuides = cache(async (): Promise<Guide[]> => {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return [];
   const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) } });
-  const { data, error } = await client.from("guides").select(fields).eq("status", "published").order("published_at", { ascending: false, nullsFirst: false }).order("created_at", { ascending: true });
+  const { data, error } = await client.from("guides").select(fields).eq("status", "published").order("published_at", { ascending: false, nullsFirst: false }).order("slug", { ascending: true });
   if (error?.code === "42P01" || error?.code === "PGRST205") return seedGuides;
   if (error) throw new Error("Stone guides are temporarily unavailable");
   return (data as GuideRow[] | null ?? []).map(fromRow);

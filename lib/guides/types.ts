@@ -12,6 +12,8 @@ export type GuideBlock =
   | { type: "gallery"; images: { src: string; alt: string; caption?: string; width?: number; height?: number }[] }
   | { type: "metric"; value: string; label: string; detail?: string }
   | { type: "timeline"; items: { title: string; text: string }[] }
+  | { type: "stepper"; items: { title: string; text: string }[] }
+  | { type: "video"; src: string; title: string; caption: string }
   | { type: "divider" }
   | { type: "link"; label: string; href: string };
 

@@ -6,7 +6,7 @@ import { getPublishedGuides, guidePath } from "@/lib/guides/public";
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const base: MetadataRoute.Sitemap = [...Object.keys(publicPages).map((path) => ({ url: SITE_URL + (path === "/" ? "" : path) })), { url: SITE_URL + "/guides" }];
+  const base: MetadataRoute.Sitemap = [...Object.keys(publicPages).map((path) => ({ url: SITE_URL + (path === "/" ? "" : path) })), { url: SITE_URL + "/guides" }, {url:SITE_URL+"/privacy"},{url:SITE_URL+"/catalogue-information"}];
   try {
     for (const guide of await getPublishedGuides()) {
       base.push({ url: SITE_URL + guidePath(guide.slug), ...(guide.updatedAt ? { lastModified: guide.updatedAt } : {}) });

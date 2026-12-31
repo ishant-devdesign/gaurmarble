@@ -1,6 +1,7 @@
 "use client";
 
 import { useAlert } from "@/components/ui/AlertProvider";
+import Link from "next/link";
 import CustomButton from "@/components/ui/CustomButton";
 import { useRef, useState } from "react";
 import { trackAnalytics } from "@/lib/analytics/events";
@@ -65,6 +66,7 @@ export default function ContactForm({ items = [], onSuccess, inlineFeedback=fals
         <label className="flex flex-col gap-1">Phone (optional) <input className={fieldClass} type="tel" autoComplete="tel" maxLength={40} value={phone} onChange={e => setPhone(e.target.value)} /></label>
         <label className="flex flex-col gap-1">{isQuote ? "Project notes (optional)" : "Your message"} <textarea rows={4} required={!isQuote} maxLength={3000} className="w-full rounded-3xl border py-3 px-6 md:text-xl border-input-border bg-input-background focus-visible:outline-2 focus-visible:outline-accent resize-y" value={message} onChange={e => setMessage(e.target.value)} /></label>
         <div aria-hidden="true" className="hidden"><label>Website <input tabIndex={-1} autoComplete="off" value={website} onChange={e => setWebsite(e.target.value)} /></label></div>
+        <p className="text-xs text-neutral-600">By sending, you agree that we may use the information you provide to respond to your inquiry. <Link className="underline" href="/privacy" target="_blank" rel="noopener">Privacy notice</Link>.</p>
         <CustomButton disabled={status === "loading"} className="rounded-full text-lg transition disabled:opacity-50">{status === "loading" ? "Sending..." : isQuote ? "Send Inquiry" : "Send message"}</CustomButton>
       </fieldset>
       {status === "success" && <p role="status" className="text-sm font-medium">Your inquiry has been received.</p>}

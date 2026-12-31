@@ -3,7 +3,7 @@ export const CONSENT_KEY = "gaur:analytics-consent:v1";
 export const CONSENT_CHANGE = "gaur:analytics-consent";
 export const OPEN_PREFERENCES = "gaur:analytics-preferences";
 export const OFFICIAL_ORIGIN = "https://gaurmarble.com";
-export const PUBLIC_PATHS = ["/", "/catalogue", "/legacy", "/guides"] as const;
+export const PUBLIC_PATHS = ["/", "/catalogue", "/legacy", "/guides", "/contact", "/privacy", "/catalogue-information"] as const;
 type PublicPath = (typeof PUBLIC_PATHS)[number];
 type Consent = "accepted" | "necessary";
 type Placement = "shortlist" | "catalogue" | "inquire" | "footer" | "header";
@@ -72,6 +72,9 @@ const titleFor: Record<PublicPath, string> = {
   "/catalogue": "Stone catalogue | Gaur Marble & Granite",
   "/legacy": "Our legacy | Gaur Marble & Granite",
   "/guides": "Stone guides | Gaur Marble & Granite",
+  "/contact": "Contact | Gaur Marble & Granite",
+  "/privacy": "Privacy | Gaur Marble & Granite",
+  "/catalogue-information": "Catalogue information | Gaur Marble & Granite",
 };
 
 function publicTitle(path: string) {

@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 /* =========================
    Types
 ========================= */
-type HeaderVariant = "home" | "catalogue" | "legacy" | "guides";
+type HeaderVariant = "home" | "catalogue" | "legacy" | "guides" | "contact";
 
 type Props = {
   variant: HeaderVariant;
@@ -67,7 +67,7 @@ export default function Header({ variant }: Props) {
     ? { label: "View Our Legacy", href: "/legacy" }
     : isLegacy
     ? { label: "Explore Catalogue", href: "/catalogue" }
-    : variant === "guides" ? { label: "Explore Catalogue", href: "/catalogue" } : null;
+    : (variant === "guides" || variant === "contact") ? { label: "Explore Catalogue", href: "/catalogue" } : null;
 
   function handleMobileAction(action: "catalogue" | "legacy" | "inquire") {
     setMobileOpen(false);
@@ -106,9 +106,7 @@ export default function Header({ variant }: Props) {
                 Legacy
               </Link>
               <Link href="/guides" className="font-thin hover:text-accent">Guides</Link>
-              <a href="#inquire" className="font-thin hover:text-accent">
-                Inquire
-              </a>
+              <Link href="/contact" className="font-thin hover:text-accent">Contact</Link>
             </>
           ) : (
             <>
@@ -151,7 +149,7 @@ export default function Header({ variant }: Props) {
         >
           <div className="flex items-center justify-between">
             <button
-              onClick={() => setMobileOpen((v) => !v)}
+              type="button" aria-label={mobileOpen?"Close navigation":"Open navigation"} aria-expanded={mobileOpen} onClick={() => setMobileOpen((v) => !v)}
               className="p-2 rounded-full hover:bg-gray-100"
             >
               {mobileOpen ? <X size={22} /> : <Menu size={22} />}
@@ -192,12 +190,7 @@ export default function Header({ variant }: Props) {
                         Legacy
                       </button>
                       <Link href="/guides" onClick={() => setMobileOpen(false)} className="rounded-full px-4 py-3 text-lg hover:bg-gray-100">Guides</Link>
-                      <button
-                        onClick={() => handleMobileAction("inquire")}
-                        className="rounded-full px-4 py-3 text-lg hover:bg-gray-100 text-left"
-                      >
-                        Inquire
-                      </button>
+                      <Link href="/contact" onClick={()=>setMobileOpen(false)} className="rounded-full px-4 py-3 text-lg hover:bg-gray-100">Contact</Link>
                     </>
                   ) : (
                     <>

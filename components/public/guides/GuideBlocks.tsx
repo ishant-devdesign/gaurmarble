@@ -1,5 +1,5 @@
 import type { GuideBlock } from "@/lib/guides/types";
-import { safeGuideImage, safeGuideLink } from "@/lib/guides/links";
+import { safeGuideImage, safeGuideLink, safeGuideVideo } from "@/lib/guides/links";
 
 type Photo = { src: string; alt: string; caption?: string; width?: number; height?: number };
 function GuideImage({ src, alt, caption, width, height }: Photo) {
@@ -36,6 +36,8 @@ export function GuideBlocks({ blocks }: { blocks: GuideBlock[] }) {
         case "two-columns": return <div key={index} className="grid gap-5 md:grid-cols-2"><p className="whitespace-pre-line">{block.left}</p><p className="whitespace-pre-line">{block.right}</p></div>;
         case "metric": return <div key={index} className="rounded-3xl bg-neutral-100 p-6"><p className="text-4xl sm:text-5xl font-thin text-black">{block.value}</p><p className="font-medium">{block.label}</p>{block.detail && <p className="text-sm mt-2">{block.detail}</p>}</div>;
         case "timeline": return <ol key={index} className="border-l border-neutral-300 pl-5 space-y-5">{block.items.map((item,i)=><li key={i}><p className="text-black font-medium">{item.title}</p><p className="mt-1">{item.text}</p></li>)}</ol>;
+        case "stepper": return <ol key={index} className="space-y-4">{block.items.map((item,i)=><li key={i} className="grid grid-cols-[2.75rem_1fr] gap-3 items-start"><span className="h-10 w-10 grid place-items-center rounded-full bg-black text-white font-medium" aria-hidden="true">{i+1}</span><div className="rounded-2xl bg-neutral-100 px-4 py-3"><h3 className="text-lg font-medium text-black">{item.title}</h3><p className="mt-1 whitespace-pre-line">{item.text}</p></div></li>)}</ol>;
+        case "video": { const src=safeGuideVideo(block.src);return src?<figure key={index} className="space-y-2"><video src={src} controls preload="metadata" aria-label={block.title} className="w-full rounded-3xl bg-black max-h-[620px]"/><figcaption className="text-sm text-neutral-600"><strong>{block.title}</strong>{block.caption&&<span> — {block.caption}</span>}</figcaption></figure>:null; }
         case "divider": return <hr key={index} className="border-neutral-200 my-2"/>;
         case "link": { const href = safeGuideLink(block.href); return href ? <p key={index}><a className="underline underline-offset-4 hover:text-black" href={href}>{block.label}</a></p> : null; }
         default: return null;
