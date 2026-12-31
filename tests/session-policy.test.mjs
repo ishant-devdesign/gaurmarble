@@ -1,0 +1,94 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+const modulePath=process.env.GAUR_PGLITE_MODULE;
+const sql=async name=>readFile(new URL(`../supabase/migrations-review/${name}`,import.meta.url),"utf8");
+const uuid=n=>`00000000-0000-0000-0000-${String(n).padStart(12,"0")}`;
+test("admin session enrollment, owner boundaries, immediate RLS revocation, retained tombstone and cleanup",{skip:!modulePath},async()=>{
+ const {PGlite}=await import(modulePath);
+ const db=new PGlite();
+ const owner=uuid(1),admin=uuid(2),otherOwner=uuid(3),outsider=uuid(4),
+      ownerSession=uuid(11),adminSession=uuid(12),adminOther=uuid(13),otherOwnerSession=uuid(14),outsiderSession=uuid(15);
+ const q=async(text,params=[]) => (await db.query(text,params)).rows;
+ async function identity(role,user="",email="",session=""){
+  await db.exec("reset role");
+  await db.query("select set_config('request.jwt.claim.sub',$1,false),set_config('request.jwt.claims',$2,false)",[user,JSON.stringify({email,session_id:session})]);
+  await db.exec(`set role ${role}`);
+ }
+ const enroll=async(session,user,email)=> (await q("select public.gaur_record_admin_session($1,$2,$3,'Computer','Chrome','Windows','203.0.113.1','Delhi','DL','IN') as active",[session,user,email]))[0].active;
+ const end=async(actor,user,target,current=false)=>(await q("select public.gaur_end_admin_session($1,$2,$3,$4) as ended",[actor,user,target,current]))[0].ended;
+ try{
+  await db.exec(`
+   create role anon;create role authenticated;create role service_role bypassrls;
+   create schema auth;create schema gaur_security;create schema storage;
+   grant usage on schema public,auth,gaur_security,storage to anon,authenticated,service_role;
+   create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+   create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
+   create table auth.users(id uuid primary key);
+   create table auth.sessions(id uuid primary key,user_id uuid references auth.users(id),created_at timestamptz not null default now());
+   create table public.admin_emails(id uuid default gen_random_uuid(),email text unique not null);
+   create table public.catalogue_entries(id uuid primary key,status text);
+   create table storage.objects(id uuid primary key,bucket_id text,name text);
+   create function gaur_security.is_admin() returns boolean language sql stable as $$select true$$;
+   alter table public.catalogue_entries enable row level security;
+   alter table storage.objects enable row level security;
+   grant select,update on public.catalogue_entries to authenticated;
+   alter table public.admin_emails enable row level security;grant select on public.admin_emails to authenticated;
+   grant select,insert on storage.objects to authenticated;
+   create policy admin_catalogue_test on public.catalogue_entries for all to authenticated using((select gaur_security.is_admin())) with check((select gaur_security.is_admin()));
+   create policy admin_storage_test on storage.objects for insert to authenticated with check((select gaur_security.is_admin()));
+   insert into auth.users values('${owner}'),('${admin}'),('${otherOwner}'),('${outsider}');
+   insert into auth.sessions(id,user_id) values('${ownerSession}','${owner}'),('${adminSession}','${admin}'),('${adminOther}','${admin}'),('${otherOwnerSession}','${otherOwner}'),('${outsiderSession}','${outsider}');
+   insert into public.admin_emails(email) values('owner@example.invalid'),('admin@example.invalid'),('otherowner@example.invalid');
+   insert into public.catalogue_entries values('${uuid(20)}','draft');
+  `);
+  await db.exec(await sql("05_admin_sessions_additive.sql"));
+  // Seed synthetic explicitly designated owners only. Production seed never guesses.
+  await db.exec("insert into public.admin_owners(email) values ('owner@example.invalid'),('otherowner@example.invalid')");
+  await db.exec(await sql("06_session_policy_activation.sql"));
+  await identity("authenticated",admin,"admin@example.invalid",adminSession);
+  assert.equal((await q("select * from public.catalogue_entries")).length,0,"unenrolled JWT fails closed");
+  await assert.rejects(enroll(adminSession,admin,"admin@example.invalid"),/permission denied/i);
+  await identity("service_role");
+  assert.equal(await enroll(ownerSession,owner,"owner@example.invalid"),true);
+  assert.equal(await enroll(adminSession,admin,"admin@example.invalid"),true);
+  assert.equal(await enroll(adminOther,admin,"admin@example.invalid"),true);
+  assert.equal(await enroll(otherOwnerSession,otherOwner,"otherowner@example.invalid"),true);
+  assert.equal(await enroll(outsiderSession,outsider,"outsider@example.invalid"),false);
+  assert.equal(await enroll(uuid(100),admin,"admin@example.invalid"),false);
+  assert.equal(await enroll(ownerSession,admin,"admin@example.invalid"),false);
+  await identity("authenticated",admin,"admin@example.invalid",adminSession);
+  assert.equal((await q("select * from public.admin_login_sessions")).length,2);
+  assert.equal((await q("select * from public.catalogue_entries")).length,1);
+  await assert.rejects(q("select * from public.admin_owners"),/permission denied/i);
+  await assert.rejects(q("update public.admin_login_sessions set ended_at=now()"),/permission denied/i);
+  await q("insert into storage.objects values($1,'catalogue-images','catalogue/synthetic.jpg')",[uuid(21)]);
+  await identity("authenticated",owner,"owner@example.invalid",ownerSession);
+  assert.equal((await q("select * from public.admin_login_sessions")).length,4);
+  await identity("service_role");
+  assert.equal(await end(adminSession,admin,ownerSession),false,"regular admin cannot revoke owner");
+  assert.equal(await end(ownerSession,owner,otherOwnerSession),false,"owner cannot revoke another owner");
+  assert.equal(await end(ownerSession,owner,ownerSession),false,"self-current requires explicit logout");
+  assert.equal(await end(adminSession,admin,adminOther),true,"regular admin can end own other device");
+  assert.equal(await end(ownerSession,owner,adminSession),true,"owner can end another administrator session");
+  assert.equal(await enroll(adminSession,admin,"admin@example.invalid"),false,"held JWT cannot reenroll");
+  await identity("authenticated",admin,"admin@example.invalid",adminSession);
+  assert.equal((await q("select * from public.catalogue_entries")).length,0,"revoked JWT loses DB rights");
+  assert.equal((await q("select * from public.admin_login_sessions")).length,0);
+  assert.equal((await q("select * from public.admin_emails")).length,0,"revoked JWT cannot read allowlist even its own");
+  await assert.rejects(q("insert into storage.objects values($1,'catalogue-images','catalogue/blocked.jpg')",[uuid(22)]),/row-level security/i);
+  await db.exec("reset role");
+  await q("update public.admin_login_sessions set ended_at=now()-interval '31 days' where session_id=$1",[adminSession]);
+  await identity("service_role");
+  await q("select public.gaur_cleanup_admin_sessions()");
+  assert.equal((await q("select * from public.admin_login_sessions where session_id=$1",[adminSession])).length,0,"ended PII purged");
+  assert.equal(await enroll(adminSession,admin,"admin@example.invalid"),false,"tombstone prevents reenrollment after PII purge");
+  await db.exec("reset role");
+  assert.equal((await q("select * from public.admin_session_revocations where session_id=$1",[adminSession])).length,1);
+  await q("delete from auth.sessions where id=$1",[adminSession]);
+  await identity("service_role");await q("select public.gaur_cleanup_admin_sessions()");
+  assert.equal(await enroll(adminSession,admin,"admin@example.invalid"),false,"deleted Auth session cannot reenroll");
+  await db.exec("reset role");assert.equal((await q("select * from public.admin_session_revocations where session_id=$1",[adminSession])).length,0);
+  await identity("service_role");assert.equal(await end(ownerSession,owner,ownerSession,true),true,"explicit current logout allowed");
+ }finally{await db.close();}
+});

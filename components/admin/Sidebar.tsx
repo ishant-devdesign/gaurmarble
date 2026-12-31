@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { Box, LogOut, Tags, Menu, X, Mailbox, Settings } from "lucide-react";
-import { createSupabaseClient } from "@/lib/supabase/client";
+import { signOutHere } from "@/lib/admin/session-client";
 import { motion, AnimatePresence } from "framer-motion";
 import { useState } from "react";
 
@@ -36,9 +36,7 @@ export default function Sidebar({ onNavigate }: { onNavigate?: (href: string) =>
   const navigate = (href: string) => onNavigate ? onNavigate(href) : router.push(href);
 
   async function handleLogout() {
-    const supabase = createSupabaseClient();
-    await supabase.auth.signOut();
-    router.replace("/admin");
+    await signOutHere();
   }
 
   return (

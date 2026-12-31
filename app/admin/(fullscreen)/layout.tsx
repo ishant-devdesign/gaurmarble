@@ -1,3 +1,4 @@
+import SessionGate from "@/components/admin/SessionGate";
 import { requireAdmin } from "@/lib/supabase/auth";
 
 export const metadata = {
@@ -7,5 +8,5 @@ export const metadata = {
 
 export default async function FullscreenAdminLayout({ children }: { children: React.ReactNode }) {
   await requireAdmin();
-  return children;
+  return <SessionGate>{children}</SessionGate>;
 }

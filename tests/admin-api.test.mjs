@@ -7,10 +7,13 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 const id="550e8400-e29b-41d4-a716-446655440000", tag="550e8400-e29b-41d4-a716-446655440001";
 const email="admin@example.invalid";
+const sessionId="550e8400-e29b-41d4-a716-446655440099", otherSession="550e8400-e29b-41d4-a716-446655440098";
+let active=true, isOwner=false;
 const user={id,aud:"authenticated",role:"authenticated",email,created_at:"2026-01-01T00:00:00Z",app_metadata:{},user_metadata:{}};
 const encode=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
-const token=`${encode({alg:"HS256",typ:"JWT"})}.${encode({sub:id,email,exp:Math.floor(Date.now()/1000)+3600})}.dummy`;
-const cookie=`sb-127-auth-token=base64-${encode({access_token:token,refresh_token:"dummy",expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,token_type:"bearer",user})}`;
+const token=`${encode({alg:"HS256",typ:"JWT"})}.${encode({sub:id,email,session_id:sessionId,role:"authenticated",exp:Math.floor(Date.now()/1000)+3600})}.ZHVtbXk`;
+const authSession={access_token:token,refresh_token:"dummy",expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,token_type:"bearer",user};
+const cookie=`sb-127-auth-token=base64-${encode(authSession)}`;
 const settings={id,system_email:email,email_app_password:"fixture-secret",smtp_host:"smtp.zoho.in",smtp_port:587,smtp_secure:false,from_name:"Fixture",reply_to:null};
 const records=[];
 const groupTags=["Color","Thickness","Finish","Stone Type"].map((name,i)=>({id:`550e8400-e29b-41d4-a716-44665544001${i}`,name,slug:name.toLowerCase().replace(" ","-"),icon:"tag",is_system:true,tags:[{id:`550e8400-e29b-41d4-a716-44665544002${i}`,name:`Fixture ${name}`,slug:`fixture-${i}`}]}));
@@ -20,6 +23,27 @@ const fixture=createServer(async(req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1:54321");
  const send=(data,status=200,headers={})=>{res.writeHead(status,{"Content-Type":"application/json",...headers});res.end(JSON.stringify(data));};
  if(url.pathname==="/auth/v1/user") return send(user);
+ if(url.pathname==="/auth/v1/verify"||url.pathname==="/auth/v1/token") return send(authSession);
+ if(url.pathname==="/auth/v1/logout") return send({},204);
+ if(url.pathname==="/rest/v1/rpc/gaur_record_admin_session"){
+   let raw="";for await(const chunk of req)raw+=chunk;
+   const body=JSON.parse(raw);records.push({path:url.pathname,body});
+   return send(active&&body.p_session_id===sessionId&&body.p_user_id===id);
+ }
+ if(url.pathname==="/rest/v1/rpc/gaur_cleanup_admin_sessions")return send(null);
+ if(url.pathname==="/rest/v1/rpc/gaur_end_admin_session"){
+   let raw="";for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);
+   if(body.p_target_session===sessionId&&!body.p_end_current)return send(false);
+   if(body.p_target_session===sessionId&&body.p_end_current)active=false;
+   return send(body.p_actor_session===sessionId);
+ }
+ if(url.pathname==="/rest/v1/admin_owners") return send(isOwner?[{email}]:[]);
+ if(url.pathname==="/rest/v1/admin_login_sessions"){
+   const mine={session_id:sessionId,user_id:id,email,device:"Computer",browser:"Chrome",operating_system:"Windows",ip_address:"203.0.113.1",city:"Delhi",region:"DL",country:"IN",login_at:"2026-12-30T00:00:00Z",first_seen_at:"2026-12-30T00:00:00Z",last_active_at:"2026-12-31T00:00:00Z",ended_at:null,end_reason:null};
+   const other={...mine,session_id:otherSession,user_id:tag,email:"other@example.invalid"};
+   return send(url.searchParams.get("user_id")?[mine]:[mine,other]);
+ }
+
  if(url.pathname==="/rest/v1/admin_emails") return send({id});
  if(url.pathname==="/rest/v1/system_settings"&&req.method==="GET"){
    const fields=url.searchParams.get("select").split(",");
@@ -60,6 +84,13 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
     const r=await fetch(`http://127.0.0.1:54322${path}`,{headers:{cookie,"Content-Type":"application/json"},...(body?{method:"POST",body:JSON.stringify(body)}:{})});
     return [r.status,await r.json()];
   };
+  assert.equal((await api("/api/admin/sessions/current"))[0],200);
+  const normalSessions=await api("/api/admin/sessions");assert.equal(normalSessions[0],200);assert.equal(normalSessions[1].role,"admin");assert.equal(normalSessions[1].sessions.length,1);assert.equal(normalSessions[1].sessions[0].current,true);
+  isOwner=true;const ownerSessions=await api("/api/admin/sessions");assert.equal(ownerSessions[1].role,"owner");assert.equal(ownerSessions[1].sessions.length,2);isOwner=false;
+  assert.equal((await api("/api/admin/sessions/end",{sessionId}))[0],400);
+  // Real callback route, synthetic GoTrue verify response, no actual email or OTP.
+  const callback=await fetch("http://127.0.0.1:54322/api/admin/auth/callback?token_hash=synthetic",{redirect:"manual"});
+  assert.equal(callback.status,307);assert.match(callback.headers.get("location"),/\/admin\/inventory$/);assert.match(callback.headers.get("set-cookie")??"",/sb-127-auth-token/);
   const [status,data]=await api("/api/admin/settings/get"); assert.equal(status,200);assert.equal(data.settings.provider,"zoho");assert.ok(!("email_app_password" in data.settings));assert.equal(data.settings.system_email,email);
   assert.equal((await api("/api/admin/settings/update",{...settings,email_app_password:"",provider:"zoho"}))[0],200);
   const patch=records.find(row=>row.path==="/rest/v1/system_settings").body;assert.ok(!("provider" in patch));assert.ok(!("email_app_password" in patch));assert.equal(patch.smtp_host,settings.smtp_host);
@@ -132,6 +163,11 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
       await page.locator("aside").first().evaluate(el=>el.dataset.persistentTest="yes");
       await page.locator("aside").first().getByRole("button",{name:"Settings",exact:true}).click();
       await page.getByText("New Email App Password (leave blank to keep existing)").waitFor();
+      await page.getByRole("button",{name:"Login sessions",exact:true}).click();
+      await page.getByRole("heading",{name:"Login sessions",exact:true}).waitFor();
+      await page.getByText("Admin access",{exact:true}).waitFor();
+      await page.getByText("This device",{exact:true}).waitFor();
+      await page.getByRole("button",{name:"Email settings",exact:true}).click();
       assert.equal(await page.locator("aside").first().getAttribute("data-persistent-test"),"yes");
       await page.locator("aside").first().getByRole("button",{name:"Messages",exact:true}).click();
       await page.getByRole("heading",{name:"Inquiries",exact:true}).waitFor();
@@ -162,5 +198,10 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
 
     }finally{await browser.close();}
   }
+  assert.equal((await api("/api/admin/sessions/end",{sessionId:"current"}))[0],200);
+  assert.equal((await api("/api/admin/sessions/current"))[0],403);
+  const revokedPage=await fetch("http://127.0.0.1:54322/admin/entry/new",{headers:{cookie},redirect:"manual"});
+  assert.equal(revokedPage.status,307);assert.equal(revokedPage.headers.get("location"),"/admin");
+
  } catch(err){throw new Error(`Fixture failed: ${err.message}\n${logs}`);} finally{app.kill("SIGTERM");fixture.close();}
 });

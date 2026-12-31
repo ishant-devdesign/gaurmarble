@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import Sidebar from "@/components/admin/Sidebar";
-import { createSupabaseClient } from "@/lib/supabase/client";
+import SessionGate from "@/components/admin/SessionGate";
 
 function ContentTransition({ children, direction, leaving }: { children: React.ReactNode; direction: number; leaving: boolean }) {
   const reduced = useReducedMotion();
@@ -19,7 +19,7 @@ function ContentTransition({ children, direction, leaving }: { children: React.R
   >{children}</motion.div>;
 }
 const adminRoutes = ["/admin/inventory","/admin/tags","/admin/messages","/admin/settings"];
-const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+
 
 export default function ShellClient({
   children,
@@ -50,15 +50,6 @@ export default function ShellClient({
     setOutgoing(null);
     return()=>{if(exitTimer.current){clearTimeout(exitTimer.current);exitTimer.current=null;}};
   },[pathname]);
-  const supabase = createSupabaseClient();
-
-  const lastActivityRef = useRef<number>(Date.now());
-  const intervalRef = useRef<number | null>(null);
-
-  function markActivity() {
-    lastActivityRef.current = Date.now();
-  }
-
   // Register admin service worker at /admin/sw.js so scope is /admin/
   useEffect(() => {
     if ("serviceWorker" in navigator) {
@@ -127,42 +118,12 @@ export default function ShellClient({
     };
   }, []);
 
-  // Idle signout + activity tracking
-  useEffect(() => {
-    const events = ["mousedown", "keydown", "touchstart", "click"];
-
-    events.forEach((event) => window.addEventListener(event, markActivity));
-
-    intervalRef.current = window.setInterval(async () => {
-      const idleTime = Date.now() - lastActivityRef.current;
-
-      if (idleTime >= IDLE_TIMEOUT_MS) {
-        try {
-          await supabase.auth.signOut();
-        } catch (err) {
-          console.error("signOut failed", err);
-        }
-        router.replace("/admin");
-      }
-    }, 1000); // check every second
-
-    return () => {
-      events.forEach((event) =>
-        window.removeEventListener(event, markActivity),
-      );
-
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-      }
-    };
-  }, [router, supabase]);
-
   return (
-    <div className="flex flex-col lg:flex-row h-screen w-full overflow-hidden bg-background text-foreground p-3 gap-3">
+    <SessionGate><div className="flex flex-col lg:flex-row h-screen w-full overflow-hidden bg-background text-foreground p-3 gap-3">
       <Sidebar onNavigate={navigate} />
       <main className="flex-1 bg-card-background rounded-4xl flex flex-col p-3 h-[calc(100vh-200px)] lg:h-full">
         <ContentTransition key={pathname} direction={direction} leaving={leaving}>{children}</ContentTransition>
       </main>
-    </div>
+    </div></SessionGate>
   );
 }
