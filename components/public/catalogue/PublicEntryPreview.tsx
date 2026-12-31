@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { stonePath } from "@/lib/catalogue/public-stone";
 import { getTagGroupIcon } from "@/lib/constants/icons";
 import { Hash, ImageOffIcon, Plus, Check } from "lucide-react";
 
@@ -14,6 +16,7 @@ type Props = {
   shortlisted?: boolean;
   onShortlist?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   entry: {
+    id: string;
     serial_number: string;
     name: string;
     description: string | null;
@@ -30,7 +33,8 @@ export default function PublicEntryPreview({ entry, shortlisted, onShortlist }: 
         {entry.image_url ? (
           <img
             src={entry.image_url}
-            alt={entry.name}
+            alt={entry.name+" stone surface"}
+            width={512} height={512} loading="lazy" decoding="async"
             className="h-full w-full object-cover"
           />
         ) : (
@@ -47,7 +51,7 @@ export default function PublicEntryPreview({ entry, shortlisted, onShortlist }: 
       </div>
 
       <div className="flex flex-1 flex-col gap-2 p-1 pt-3">
-        <div className="font-semibold text-2xl break-words">{entry.name}</div>
+        <h2 className="font-semibold text-2xl break-words"><Link href={stonePath(entry.id)} className="hover:underline focus-visible:underline">{entry.name}</Link></h2>
 
         {entry.description && (
           <div className="text-md text-gray-600">{entry.description}</div>
@@ -106,6 +110,7 @@ export default function PublicEntryPreview({ entry, shortlisted, onShortlist }: 
             ))}
           </div>
         )}
+        <Link href={stonePath(entry.id)} className="mt-1 w-fit text-sm font-medium underline underline-offset-4" aria-label={`View details for ${entry.name}`}>View stone details</Link>
         {onShortlist && <div className="mt-auto pt-3"><button type="button" aria-pressed={!!shortlisted} onClick={onShortlist} className={`flex w-fit items-center gap-2 rounded-full px-4 py-2.5 border text-sm font-medium motion-safe:transition-all focus-visible:ring-2 focus-visible:ring-accent ${shortlisted?"bg-black text-white border-black":"border-badge-border bg-background hover:bg-black hover:text-white"}`}>{shortlisted?<Check size={17}/>:<Plus size={17}/>} {shortlisted ? "Remove from shortlist" : "Add to shortlist"}</button></div>}
       </div>
     </article>

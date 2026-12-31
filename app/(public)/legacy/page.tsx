@@ -7,7 +7,7 @@ import LegacyQuote from "@/components/public/legacy/LegacyQuote";
 
 export default function LegacyPage() {
   return (
-    <>
+    <main className="flex flex-col gap-3">
       <div className="w-full scroll-mt-22 lg:scroll-mt-26">
         <LegacyHero />
       </div>
@@ -15,6 +15,6 @@ export default function LegacyPage() {
       <LegacyQuote />
       <LegacyIconicWork />
       <LegacyCTA />
-    </>
+    </main>
   );
 }

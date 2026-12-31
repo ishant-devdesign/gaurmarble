@@ -3,6 +3,7 @@
 type ArrowSwapButtonProps = {
   children: string;
   onClick?: () => void;
+  href?: string;
   type?: "button" | "submit" | "reset";
   disabled?: boolean;
   className?: string;
@@ -11,16 +12,12 @@ type ArrowSwapButtonProps = {
 export default function CustomButton({
   children,
   onClick,
+  href,
   type,
   disabled,
   className = "",
 }: ArrowSwapButtonProps) {
-  return (
-    <button
-      type={type}
-      onClick={onClick}
-      disabled={disabled}
-      className={`
+  const classNames = `
         group relative max-w-fit w-full rounded-full
         cursor-pointer
         bg-input-background hover:bg-accent
@@ -29,8 +26,8 @@ export default function CustomButton({
         focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent
         ${disabled ? "opacity-50 cursor-not-allowed" : ""}
         ${className}
-      `}
-    >
+      `;
+  const content = (
       <div className="flex items-center justify-center px-4 py-3 md:px-6 md:py-4 gap-6">
         <span
           className="
@@ -94,6 +91,6 @@ export default function CustomButton({
           </svg>
         </span>
       </div>
-    </button>
   );
+  return href ? <a href={href} className={classNames}>{content}</a> : <button type={type} onClick={onClick} disabled={disabled} className={classNames}>{content}</button>;
 }

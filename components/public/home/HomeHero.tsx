@@ -29,7 +29,7 @@ export default function HomeHero() {
             </div>
             <CustomButton
               className="self-end"
-              onClick={() => (window.location.href = "/catalogue")}
+              href="/catalogue"
             >
               Explore Catalogue
             </CustomButton>

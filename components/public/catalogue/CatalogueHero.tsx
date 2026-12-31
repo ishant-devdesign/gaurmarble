@@ -7,7 +7,7 @@ export default function CatalogueHero() {
           style={{
             height: "-webkit-fill-available",
             backgroundImage:
-              "url('https://tileswale.com/uploads/blog/172655125741_9650_514308.jpg')",
+              "url('/carrara-statuarietto-close-up.jpg')",
             backgroundSize: "cover",
             backgroundPosition: "center",
           }}
@@ -15,7 +15,7 @@ export default function CatalogueHero() {
           <div className="absolute h-full w-full bg-white/50 rounded-4xl" />
           <div className="px-6 py-2 bg-background rounded-full flex items-center gap-2 border border-badge-border z-10">
             <span className="text-xl md:text-2xl font-medium">
-              exclusive stones
+              marble & granite catalogue
             </span>
           </div>
           <h1 className="text-[clamp(5rem,10vw,9rem)] font-thin leading-none z-10 text-center">
@@ -24,8 +24,8 @@ export default function CatalogueHero() {
           </h1>
           <div className="flex flex-col gap-6 z-10">
             <div className="text-xl md:text-3xl text-center max-w-4xl">
-              Discover our prestigious collection of hand-picked marble slabs,
-              perfect for your next masterpiece.
+              Explore our catalogue of natural stone, compare published stone details,
+              and shortlist materials for your next project.
             </div>
           </div>
         </div>

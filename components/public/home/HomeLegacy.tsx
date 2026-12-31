@@ -1,5 +1,4 @@
 "use client";
-import { img } from "framer-motion/client";
 import CustomButton from "../../ui/CustomButton";
 
 export default function HomeLegacy() {
@@ -10,13 +9,13 @@ export default function HomeLegacy() {
           className="h-full  aspect-square rounded-bl-[30px] rounded-tr-[30px] rounded-tl-[100px] rounded-br-[100px] bg-center bg-cover"
           style={{
             backgroundImage:
-              "url('https://img.freepik.com/premium-photo/black-marble-texture-abstract-background-pattern-design_158502-344.jpg?semt=ais_hybrid&w=740&q=80')",
+              "url('/legacy-dark-marble.webp')",
             backgroundSize: "cover",
             backgroundPosition: "center",
           }}
         >
           <img
-            src="/badge.png"
+            src="/badge.png" alt="Gaur Marble & Granite" width={192} height={192} loading="lazy"
             className="absolute bottom-0 left-0 w-32 md:w-48"
           />
         </div>
@@ -42,7 +41,7 @@ export default function HomeLegacy() {
         </p>
         <CustomButton
           className="self-end"
-          onClick={() => (window.location.href = "/legacy")}
+          href="/legacy"
         >
           Read our Story
         </CustomButton>
