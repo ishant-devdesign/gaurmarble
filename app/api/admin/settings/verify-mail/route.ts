@@ -1,16 +1,15 @@
+import { isSameOriginMutation } from "@/lib/security/same-origin";
 import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { AdminAuthError, getVerifiedAdminContext } from "@/lib/supabase/auth";
 import { smtpHealthConfig } from "@/lib/email/smtp-health";
-import { SITE_URL } from "@/lib/seo";
 export const runtime="nodejs";
 
 let lastCheck=0;
 export async function POST(request:Request){
   const response=(status:number,error:string)=>NextResponse.json({error},{status,headers:{"Cache-Control":"no-store"}});
   try{
-    const origin=request.headers.get("origin");
-    if(origin!==new URL(request.url).origin&&origin!==new URL(SITE_URL).origin)return response(403,"Use the settings page to run this check.");
+    if(!isSameOriginMutation(request))return response(403,"Use the settings page to run this check.");
     const {user,service}=await getVerifiedAdminContext();
     const {data:owner,error:ownerError}=await service.from("admin_owners").select("email").eq("email",user.email!.toLowerCase()).maybeSingle();
     if(ownerError)return response(503,"Owner access could not be verified.");

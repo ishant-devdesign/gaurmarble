@@ -1,3 +1,4 @@
+import { isSameOriginMutation } from "@/lib/security/same-origin";
 import { NextResponse } from "next/server";
 import { AdminAuthError,getVerifiedAdminContext } from "@/lib/supabase/auth";
 import { WEB_PHOTO_BYTES,readBounded,validateWebJpeg } from "@/lib/catalogue/web-photo-assist";
@@ -13,7 +14,7 @@ export async function GET(){
 export async function POST(req:Request){
  let ctx;try{ctx=await getVerifiedAdminContext()}catch(e){return failAuth(e)}
  if(!enabled())return reply({error:"Web photo lookup is not configured. Use local photo assist or manual details."},503);
- if(req.headers.get("origin")!==new URL(req.url).origin||req.headers.get("x-gaur-photo-consent")!=="send-resized-photo")return reply({error:"Explicit consent is required for this lookup."},403);
+ if(!isSameOriginMutation(req)||req.headers.get("x-gaur-photo-consent")!=="send-resized-photo")return reply({error:"Explicit consent is required for this lookup."},403);
  if(req.headers.get("content-type")!=="image/jpeg"||Number(req.headers.get("content-length"))>WEB_PHOTO_BYTES)return reply({error:"Choose a resized JPEG photo."},400);
  let image:Uint8Array;try{image=await readBounded(req.body,WEB_PHOTO_BYTES)}catch{return reply({error:"Photo is too large or could not be read."},400)}
  if(!validateWebJpeg(image))return reply({error:"Photo must be resized and metadata-free."},400);

@@ -1,3 +1,4 @@
+import { isSameOriginMutation } from "@/lib/security/same-origin";
 import { NextResponse } from "next/server";
 import { AdminAuthError,getVerifiedAdminContext } from "@/lib/supabase/auth";
 import { uuidPattern } from "@/lib/admin/inventory";
@@ -6,8 +7,7 @@ import { readBounded } from "@/lib/catalogue/web-photo-assist";
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
 export async function POST(req:Request){
  try{
-  const origin=req.headers.get("origin"),site=req.headers.get("sec-fetch-site");
-  if(origin!==new URL(req.url).origin||(site&&site!=="same-origin")||req.headers.get("content-type")?.split(";")[0]!=="application/json")return reply({error:"Use the settings page to save mail settings."},403);
+  if(!isSameOriginMutation(req)||req.headers.get("content-type")?.split(";")[0]!=="application/json")return reply({error:"Use the settings page to save mail settings."},403);
   const {service,user,sessionId}=await getVerifiedAdminContext();
   let raw:unknown;try{raw=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await readBounded(req.body,16*1024)))}catch{return reply({error:"Invalid mail settings."},400)}
   const id=(raw as {id?:unknown}|null)?.id,clean=validateMailSettingsUpdate(raw);

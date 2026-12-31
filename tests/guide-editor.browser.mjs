@@ -77,6 +77,7 @@ test("guide studio phone flow: real protected API, native blocks, preview, expli
       return route.continue();
     });
     const page=await context.newPage();page.on("pageerror",error=>logs+="\nBROWSER: "+error.message);
+    page.on("response",async res=>{if(res.url().endsWith("/api/admin/guides")&&res.request().method()==="POST")logs+=`\nSAVE ${res.status()}: ${await res.text()}`;});
     await page.goto(origin+"/admin/guides");
     await page.getByRole("heading",{name:"Guide Studio",exact:true}).waitFor({timeout:30000});
     await page.getByRole("button",{name:"New guide",exact:true}).click();
@@ -114,7 +115,8 @@ test("guide studio phone flow: real protected API, native blocks, preview, expli
     await page.setViewportSize({width:320,height:720});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),true);
     await page.getByRole("button",{name:"Save draft",exact:true}).click();
-    await page.getByText("Draft saved. It is not public.",{exact:true}).waitFor();
+    await page.getByText("Draft saved. It is not public.",{exact:true}).or(page.getByRole("alert")).first().waitFor();
+    assert.equal(await page.getByRole("alert").count(),0,await page.getByRole("alert").allTextContents());
     console.log("Draft saved from phone preview");
     assert.equal(saved.status,"draft");
     assert.equal(saved.blocks[0].type,"checklist");

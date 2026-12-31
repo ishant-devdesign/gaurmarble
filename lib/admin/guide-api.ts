@@ -1,3 +1,4 @@
+import { isSameOriginMutation } from "@/lib/security/same-origin";
 import { NextResponse } from "next/server";
 import { AdminAuthError } from "@/lib/supabase/auth";
 import { GUIDE_LIMITS, GuideValidationError } from "@/lib/admin/guide-validation";
@@ -19,10 +20,7 @@ export function guideError(error: unknown) {
   return guideResponse({ error: "Guide management is temporarily unavailable." }, 503);
 }
 export async function readGuideBody(req: Request): Promise<Record<string, unknown>> {
-  const site = req.headers.get("sec-fetch-site");
-  const origin = req.headers.get("origin");
-  if ((site && site !== "same-origin" && site !== "none") ||
-      (origin && origin !== new URL(req.url).origin)) {
+  if (!isSameOriginMutation(req)) {
     throw new AdminAuthError(403, "Cross-origin guide edits are not allowed.");
   }
   if (req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json")

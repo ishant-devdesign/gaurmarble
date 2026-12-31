@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { isSameOriginMutation } from "../security/same-origin.ts";
 
 export const GUIDE_MEDIA_INPUT_LIMIT = 3 * 1024 * 1024;
 export const GUIDE_MEDIA_OUTPUT_LIMIT = 2 * 1024 * 1024;
@@ -13,9 +14,7 @@ export class GuideMediaError extends Error {
 }
 
 export function assertGuideMediaRequest(request: Request): Mime {
-  const origin = request.headers.get("origin");
-  const fetchSite = request.headers.get("sec-fetch-site");
-  if (origin !== new URL(request.url).origin || (fetchSite && fetchSite !== "same-origin") || request.headers.get("x-gaur-media-consent") !== "public-image")
+  if (!isSameOriginMutation(request) || request.headers.get("x-gaur-media-consent") !== "public-image")
     throw new GuideMediaError(403, "Upload requires same-site confirmation that this image will be public.");
   const mime = request.headers.get("content-type")?.toLowerCase();
   if (!mime || !Object.hasOwn(formats, mime))
