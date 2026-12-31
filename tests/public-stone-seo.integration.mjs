@@ -59,6 +59,19 @@ test("public catalogue HTML and canonical published stone detail work without Ja
       await p.waitForFunction(()=>!new URL(location.href).searchParams.has("stone"));
       await drawer.getByRole("button",{name:"Close shortlist"}).click();await drawer.waitFor({state:"hidden"});
       await p.reload();await p.getByRole("button",{name:"Open stone shortlist, 1 selected"}).waitFor();
+      await p.evaluate(()=>localStorage.setItem("gaur-stone-shortlist-v1",JSON.stringify(Array.from({length:20},(_,i)=>({id:`550e8400-e29b-41d4-a716-44665544${String(i+200).padStart(4,"0")}`,name:`Existing ${i+1}`,serial_number:`EX-${i+1}`})))));
+      await p.goto(origin+"/catalogue/stone/"+id);
+      await p.getByRole("link",{name:"Shortlist and inquire"}).click();
+      await drawer.waitFor();
+      await drawer.getByRole("alert").filter({hasText:"shortlist is full"}).waitFor();
+      assert.ok(await drawer.getByRole("button",{name:"Send Inquiry"}).isDisabled());
+      await drawer.getByRole("button",{name:"Remove Existing 1",exact:true}).click();
+      await drawer.getByRole("button",{name:"Add requested stone"}).click();
+      await drawer.getByText("Fixture White Marble",{exact:true}).waitFor();
+      assert.ok(await drawer.getByRole("button",{name:"Send Inquiry"}).isEnabled());
+      await drawer.getByRole("button",{name:"Close shortlist"}).click();
+      await p.goto(origin+"/catalogue?stone="+draft);
+      await drawer.getByRole("alert").filter({hasText:"requested stone is no longer available"}).waitFor();
       await ctx.close();
     }finally{await browser.close();}
   }
