@@ -1,4 +1,6 @@
 import Footer from "@/components/ui/Footer";
+import AnalyticsConsent from "@/components/analytics/AnalyticsConsent";
+import { SITE_URL } from "@/lib/seo";
 import ScrollToTop from "@/components/ui/ScrollToTop";
 
 export default function PublicLayout({
@@ -7,12 +9,14 @@ export default function PublicLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@context": "https://schema.org", "@type": "Organization", "@id": SITE_URL + "/#organization", name: "Gaur Marble & Granite", url: SITE_URL, email: "marble_gaur@gmail.com", telephone: "+91 98101 52115" }).replace(/</g, "\\u003c") }} />
       <div className="flex flex-col p-3 gap-3">
         {children}
         <Footer />
         <ScrollToTop />
+        <AnalyticsConsent />
       </div>
-    </html>
+    </>
   );
 }

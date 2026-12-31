@@ -90,11 +90,11 @@ export default function Header({ variant }: Props) {
     <>
       {/* DESKTOP */}
       <header className="hidden lg:flex bg-white rounded-4xl px-9 py-6 justify-between items-center sticky top-3 h-20 z-50">
-        <h1 className="text-xl font-medium leading-tight">
+        <p className="text-xl font-medium leading-tight">
           <Link href={isHome ? "#hero" : "/"}>
             Gaur Marble <br /> & Granite
           </Link>
-        </h1>
+        </p>
 
         <nav className="flex items-center gap-10 text-4xl">
           {isHome ? (
