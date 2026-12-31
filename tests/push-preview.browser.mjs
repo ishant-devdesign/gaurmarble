@@ -47,6 +47,10 @@ test("mobile onboarding and settings persist explicit detailed notification opt-
   await context.grantPermissions(["notifications"],{origin});
   await context.addCookies([{name:"sb-127-auth-token",value:"base64-"+encode(auth),url:origin}]);
   await context.addInitScript(sub=>{
+   // Headless Chromium in this environment returns denied even after grantPermissions.
+   // Keep the synthetic OS permission consistent with our synthetic subscription;
+   // production still checks the real permission before displaying "enabled".
+   Object.defineProperty(Notification,"permission",{configurable:true,get:()=>"granted"});
    Notification.requestPermission=async()=>"granted";
    const mock=()=>({toJSON:()=>sub,unsubscribe:async()=>{localStorage.removeItem("syntheticPush");return true}});
    PushManager.prototype.getSubscription=async()=>localStorage.getItem("syntheticPush")?mock():null;
@@ -68,7 +72,7 @@ test("mobile onboarding and settings persist explicit detailed notification opt-
   await page.getByRole("button",{name:"Notifications",exact:true}).click();
   await detailRadio.waitFor();await page.getByRole("button",{name:"Turn off alerts"}).waitFor();
   assert.ok(await detailRadio.isChecked());
-  await privateRadio.check();
+  await privateRadio.click();
   await page.getByText("Future alerts will hide customer details.",{exact:true}).waitFor();
   assert.equal(row.detailed_preview,false);assert.ok(await privateRadio.isChecked());
   await page.reload();await page.getByRole("button",{name:"Notifications",exact:true}).click();
