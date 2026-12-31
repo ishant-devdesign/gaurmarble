@@ -5,6 +5,7 @@ import { ScanEye, RefreshCw, Info, Plus, X, ChevronDown } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import StyledCheckbox from "@/components/ui/StyledCheckbox";
 import PhotoGuideDialog from "./PhotoGuideDialog";
+import WebPhotoAssist from "./WebPhotoAssist";
 import {
   analysePhoto, approvedReferenceUrl, choosePhotoSource, candidateTags, describePhotoSource, descriptionVariant, loadAssistTags, visualAppearance,
   suggestedTitle, suggestVisualTags, materialConflict, buildPhotoGuideQuestions, type GuideQuestion, type GuidedDraft, type PhotoAnalysis, type PhotoSource, type PhotoDescriptor, type TagGroup,
@@ -154,7 +155,7 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
         <div>
           <h3 className="font-medium text-lg flex items-center gap-2"><ScanEye size={20} /> Photo assist</h3>
           <p className="text-sm text-neutral-700 mt-1 lg:hidden">Get help with the name, description and colour tags. Review everything before saving.</p>
-          <p className="hidden lg:block text-xs text-neutral-600 mt-1">Analysis runs in this browser. A saved catalogue photo is read from your own catalogue storage; a newly selected or edited image stays on this device until you save or publish.</p>
+          <p className="hidden lg:block text-xs text-neutral-600 mt-1">Local analysis runs in this browser. A saved catalogue photo is read from your own catalogue storage; no image is sent unless you save/publish or explicitly request optional web lookup.</p>
         </div>
       </div>
       {source ? (
@@ -247,7 +248,8 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
           <button type="button" className={primary} disabled={!draftCurrent} onClick={() => { if (draftCurrent) onApply({ description: draftCurrent.value }); }}>{description.trim() ? "Replace description with draft" : "Use this description"}</button>
         </div>}
       </div>
-      <p className="lg:hidden text-xs text-neutral-600">Photo analysis stays on this device. A photo is only uploaded when the stone entry is saved or published.</p>
+      <WebPhotoAssist source={source} onApply={onApply}/>
+      <p className="lg:hidden text-xs text-neutral-600">Local analysis stays on this device. Photos are uploaded only when you save/publish or explicitly choose the optional web lookup.</p>
       {guide&&guide.source===source&&<PhotoGuideDialog questions={guide.questions} title={title} selectedTagIds={selectedTagIds} groups={guide.groups} visual={guide.visual} onApply={acceptGuide} onSkip={skipGuide}/>}
     </section>
   );
