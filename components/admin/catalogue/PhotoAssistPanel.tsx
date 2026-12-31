@@ -248,7 +248,7 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
           <button type="button" className={primary} disabled={!draftCurrent} onClick={() => { if (draftCurrent) onApply({ description: draftCurrent.value }); }}>{description.trim() ? "Replace description with draft" : "Use this description"}</button>
         </div>}
       </div>
-      <WebPhotoAssist source={source} onApply={onApply}/>
+      <WebPhotoAssist source={source} onApply={onApply} selectedTagIds={selectedTagIds}/>
       <p className="lg:hidden text-xs text-neutral-600">Local analysis stays on this device. Photos are uploaded only when you save/publish or explicitly choose the optional web lookup.</p>
       {guide&&guide.source===source&&<PhotoGuideDialog questions={guide.questions} title={title} selectedTagIds={selectedTagIds} groups={guide.groups} visual={guide.visual} onApply={acceptGuide} onSkip={skipGuide}/>}
     </section>
