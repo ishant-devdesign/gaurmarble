@@ -7,13 +7,13 @@ import { appendMaterialNote, findMaterialReference, removeMaterialNote } from "@
 import { buildGuidedDraft, materialConflict, selectedMaterialNames, type GuideAnswer, type GuideQuestion, type GuidedDraft, type PhotoDescriptor, type TagGroup } from "@/lib/catalogue/photo-assist";
 
 type Props={
-  questions:GuideQuestion[]; title:string; selectedTagIds:string[]; groups:TagGroup[]; visual?:PhotoDescriptor;
+  questions:GuideQuestion[]; title:string; selectedTagIds:string[]; groups:TagGroup[]; visual?:PhotoDescriptor; previousApplications?:string[];
   onApply:(draft:GuidedDraft)=>void; onSkip:()=>void;
 };
 const action="rounded-full min-h-12 bg-black text-white px-4 py-2.5 text-base font-medium disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent";
 const neutral="rounded-full min-h-12 border border-input-border bg-white px-4 py-2.5 text-base font-medium hover:bg-input-background focus-visible:ring-2 focus-visible:ring-accent";
 
-export default function PhotoGuideDialog({questions,title,selectedTagIds,groups,visual,onApply,onSkip}:Props){
+export default function PhotoGuideDialog({questions,title,selectedTagIds,groups,visual,previousApplications,onApply,onSkip}:Props){
   const dialog=useRef<HTMLDialogElement>(null);
   const stepHeading=useRef<HTMLHeadingElement>(null);
   const reduced=useReducedMotion();
@@ -44,7 +44,7 @@ export default function PhotoGuideDialog({questions,title,selectedTagIds,groups,
     const next=ids.includes(id)?ids.filter(value=>value!==id):[...ids,id];
     setAnswer(next.length?{mode:"tags",ids:next}:{mode:"skip"});
   };
-  const generate=(n:number)=>withApprovedNote(buildGuidedDraft({title,selectedTagIds,groups,visual,questions,answers,note,variant:n}));
+  const generate=(n:number)=>withApprovedNote(buildGuidedDraft({title,selectedTagIds,groups,visual,questions,answers,note,variant:n,previousApplications}));
 
   useEffect(()=>{
     const element=dialog.current;
@@ -105,7 +105,7 @@ export default function PhotoGuideDialog({questions,title,selectedTagIds,groups,
           {draft.tagIds.length>0&&<div><p className="text-xs text-neutral-600 mb-1">Existing tags selected from your confirmed answers</p><div className="flex flex-wrap gap-1">{groups.flatMap(group=>group.tags).filter(tag=>draft.tagIds.includes(tag.id)).map(tag=><span key={tag.id} className="rounded-full bg-input-background px-3 py-1 text-sm">{tag.name}</span>)}</div></div>}
           <div className="flex flex-wrap gap-2">
             <button type="button" className={neutral} onClick={back}>Back</button>
-            <button type="button" className={neutral} onClick={()=>{const nextVariant=variant+1;setVariant(nextVariant);setDraft(old=>old?withApprovedNote(buildGuidedDraft({title:old.title,selectedTagIds,groups,visual,questions,answers,note,variant:nextVariant})):generate(nextVariant));}}>Regenerate draft</button>
+            <button type="button" className={neutral} onClick={()=>{const nextVariant=variant+1;setVariant(nextVariant);setDraft(old=>old?withApprovedNote(buildGuidedDraft({title:old.title,selectedTagIds,groups,visual,questions,answers,note,variant:nextVariant,previousApplications:old.title===title?previousApplications:[]})):generate(nextVariant));}}>Regenerate draft</button>
             <button type="button" className={action+" flex items-center justify-center gap-2 w-full sm:w-fit"} disabled={conflicted||!draft.title.trim()||!draft.description.trim()} onClick={()=>onApply({...draft,title:draft.title.trim(),description:draft.description.trim(),reviewedReferenceKey:included?reference?.reference.key:undefined})}><Check size={16}/> Apply reviewed answers</button>
           </div>
           <p className="text-xs text-neutral-600">You must still review required classifications in the normal publishing step.</p>

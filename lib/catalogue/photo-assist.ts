@@ -319,7 +319,7 @@ export function descriptionVariant(title: string, selectedIds: string[], groups:
   const values=(kind:ReturnType<typeof groupKind>)=>groups.filter(group=>groupKind(group.name)===kind).flatMap(group=>group.tags.filter(tag=>selected.has(tag.id)).map(tag=>tag.name));
   const material=materialConflict(name,selectedIds,groups)?"":words(values("material"));
   const color=words(values("color")),finish=words(values("finish")),pattern=words(values("pattern"));
-  const uses=words([...values("application"),...otherApplications]);
+  const uses=words([...values("application"),...otherApplications.map(value=>value.replace(/[.!?]+$/,""))]);
   const shares=[...(visual?.histogram??[])].sort((a,b)=>b-a);
   const reliablePhoto=visual&&visual.lightness>=.18&&visual.lightness<=.88&&(shares[0]>=.36||(shares[0]+shares[1])>=.65);
   const tones=color?`${color} tones`:reliablePhoto?visualAppearance(visual).color:"";
@@ -469,14 +469,16 @@ export function buildPhotoGuideQuestions(title: string, selectedTagIds: string[]
 
 export function buildGuidedDraft(input: {
   title: string; selectedTagIds: string[]; groups: TagGroup[]; visual?: PhotoDescriptor;
-  questions: GuideQuestion[]; answers: Record<string,GuideAnswer>; note?: string; variant?: number;
+  questions: GuideQuestion[]; answers: Record<string,GuideAnswer>; note?: string; variant?: number; previousApplications?:string[];
 }): GuidedDraft {
-  let title = clean(input.title,120);
+  const startTitle=clean(input.title,120);
+  let title = startTitle;
   const selected = new Set(input.selectedTagIds);
   const added = new Set<string>();
   const removed = new Set<string>();
   const userDetails: string[] = [];
-  const otherApplications:string[]=[];
+  let otherApplications=(input.previousApplications??[]).map(value=>clean(value,180)).filter(Boolean).slice(0,4);
+  let applicationAnswered=false;
   for (const question of input.questions) {
     const answer = input.answers[question.id];
     if (!answer || answer.mode === "skip") continue;
@@ -486,12 +488,13 @@ export function buildGuidedDraft(input: {
     } else if(question.kind==="application") {
       if(answer.mode==="other"){
         const detail=clean(answer.text,180);
-        if(detail)otherApplications.push(detail);
+        if(detail){otherApplications=[detail];applicationAnswered=true;}
       } else if(answer.mode==="tag"||answer.mode==="tags"){
         const group=input.groups.find(group=>group.id===question.id&&groupKind(group.name)==="application");
         const ids=answer.mode==="tag"?[answer.id]:answer.ids;
         for(const id of ids){
           if(group?.tags.some(tag=>tag.id===id)&&question.choices.some(choice=>choice.id===id)){
+            otherApplications=[];applicationAnswered=true;
             if(!selected.has(id))added.add(id);
             selected.add(id);
           }
@@ -520,9 +523,10 @@ export function buildGuidedDraft(input: {
   }
   if (!title && input.visual) title=suggestedTitle(input.visual);
   if (!title) return {title:"",description:"",tagIds:[...added]};
+  if(title!==startTitle&&!applicationAnswered)otherApplications=[];
   let description=descriptionVariant(title,[...selected],input.groups,input.variant??0,input.visual,otherApplications);
   if (userDetails.length) description += " " + userDetails.map(sentence).join(" ");
   const note=clean(input.note??"",400);
   if(note) description += " " + note;
-  return {title,description,tagIds:[...added],...(removed.size?{removeTagIds:[...removed]}:{}),...(otherApplications.length?{confirmedApplications:otherApplications}:{})};
+  return {title,description,tagIds:[...added],...(removed.size?{removeTagIds:[...removed]}:{}),...(otherApplications.length||applicationAnswered||input.previousApplications?.length?{confirmedApplications:otherApplications}:{})};
 }

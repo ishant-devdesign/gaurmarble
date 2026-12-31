@@ -291,6 +291,11 @@ test("confirmed optional application answers support multiple existing tags, oth
   const other=buildGuidedDraft({title:"Mango",selectedTagIds:selected,groups,questions,answers:{application:{mode:"other",text:"interior stair risers"}}});
   assert.deepEqual(other.tagIds,[]);assert.deepEqual(other.confirmedApplications,["interior stair risers"]);
   assert.match(other.description,/interior stair risers/);
+  const continued=buildGuidedDraft({title:"Mango",selectedTagIds:selected,groups,questions,answers:{application:{mode:"skip"}},previousApplications:other.confirmedApplications,variant:2});
+  assert.match(continued.description,/interior stair risers/);
+  const replaced=buildGuidedDraft({title:"Mango",selectedTagIds:selected,groups,questions,answers:{application:{mode:"tag",id:"floor"}},previousApplications:other.confirmedApplications});
+  assert.match(replaced.description,/flooring/);assert.doesNotMatch(replaced.description,/interior stair risers/);
+  assert.deepEqual(replaced.confirmedApplications,[]);
   const skipped=buildGuidedDraft({title:"Mango",selectedTagIds:selected,groups,questions,answers:{application:{mode:"skip"}},visual:patch([199,174,146])});
   assert.doesNotMatch(skipped.description,/flooring|wall cladding|intended project uses|projects involving/i);
   const absent=groups.filter(group=>group.id!=="application");
