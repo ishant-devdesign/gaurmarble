@@ -102,7 +102,8 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
   assert.equal((await api("/api/admin/settings/update",{...settings,smtp_host:"attacker.invalid",email_app_password:""}))[0],400);
   const [catalogueStatus,catalogue]=await api(`/api/admin/catalogue/list?page=1&limit=10&tagIds=${tag}`);
   assert.equal(catalogueStatus,200);assert.equal(catalogue.totalCount,1);
-  const cat=records.find(row=>row.path==="/rest/v1/catalogue_entries").params;
+  const cat=records.find(row=>row.path==="/rest/v1/catalogue_entries"&&row.params?.["filter_tag_0.tag_id"]===`eq.${tag}`)?.params;
+  assert.ok(cat,"Expected the actual filtered catalogue request, not the homepage SSR prefetch");
   assert.ok(cat.select.includes("filter_tag_0:entry_tags!inner(tag_id)"));assert.equal(cat["filter_tag_0.tag_id"],`eq.${tag}`);
   assert.equal((await api("/api/admin/messages/delete-permanent",{ids:[id]}))[0],200);
   const remove=records.find(row=>row.method==="DELETE");assert.equal(remove.params.deleted_at,"not.is.null");
@@ -112,7 +113,7 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
   assert.equal((await api("/api/admin/catalogue/publish",{entryId:id,reviewedRequiredTags:true}))[0],200);
   if(process.env.GAUR_PLAYWRIGHT_MODULE){
     const {chromium}=await import(process.env.GAUR_PLAYWRIGHT_MODULE);
-    const browser=await chromium.launch({executablePath:process.env.GAUR_CHROMIUM_PATH||"/usr/bin/chromium",headless:true,args:["--no-sandbox"]});
+    const browser=await chromium.launch({executablePath:process.env.GAUR_CHROMIUM_PATH||"/tmp/chromium",headless:true,args:["--no-sandbox"]});
     try{
       const normal=await browser.newContext({viewport:{width:1536,height:900},reducedMotion:"no-preference"});
       await normal.addCookies([{name:"sb-127-auth-token",value:cookie.split("=").slice(1).join("="),domain:"127.0.0.1",path:"/"}]);
