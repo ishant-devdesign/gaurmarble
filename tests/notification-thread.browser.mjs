@@ -79,11 +79,11 @@ test("authenticated browser inbox: accepted Gmail reference, legacy/Zoho fallbac
    await page.getByRole("heading",{name:"Email conversation"}).waitFor();
   };
   await show();
-  const gmail=page.getByRole("link",{name:"Search for notification in Gmail"});
+  const gmail=page.getByRole("link",{name:"Reply in Gmail"});
   await page.getByText(/Gmail opens the configured mailbox/).waitFor();
   assert.equal(await gmail.getAttribute("href"),"https://mail.google.com/mail/?authuser=fixture%40gmail.com#search/rfc822msgid%3Areal-admin%40fixture.invalid");
   assert.equal(await gmail.getAttribute("rel"),"noopener noreferrer");
-  assert.equal(await page.getByRole("link",{name:"Compose new reply"}).getAttribute("href"),"mailto:customer@example.invalid");
+  assert.equal(await page.getByRole("link",{name:"Compose new email"}).getAttribute("href"),"mailto:customer@example.invalid");
   await page.getByText("Message-ID reference",{exact:true}).click();
   await page.getByText("<real-admin@fixture.invalid>",{exact:true}).waitFor();
   await page.getByRole("button",{name:"Share via WhatsApp"}).click();
@@ -99,7 +99,7 @@ test("authenticated browser inbox: accepted Gmail reference, legacy/Zoho fallbac
   message.notification_mailbox_provider="zoho_in";settings.system_email=email;
   await show();
   assert.equal(await page.getByRole("link",{name:"Open Zoho Mail"}).getAttribute("href"),"https://mail.zoho.in/");
-  assert.equal(await page.getByRole("link",{name:"Search for notification in Gmail"}).count(),0);
+  assert.equal(await page.getByRole("link",{name:"Reply in Gmail"}).count(),0);
   assert.equal(await page.getByRole("button",{name:"Copy Message-ID"}).count(),1);
   message.notification_message_id=null;message.notification_mailbox_provider=null;message.notification_status=null;
   await show();
@@ -108,6 +108,11 @@ test("authenticated browser inbox: accepted Gmail reference, legacy/Zoho fallbac
   assert.equal(await page.getByRole("button",{name:"Copy expected subject"}).count(),1);
   assert.equal(await page.getByRole("button",{name:"Copy Message-ID"}).count(),0);
   assert.equal(await page.getByText("fixture-secret",{exact:true}).count(),0);
+  settings.system_email="fixture@gmail.com";settings.smtp_host="smtp.gmail.com";
+  await show();
+  const fallback=page.getByRole("link",{name:"Find inquiry in Gmail"});
+  await fallback.waitFor();
+  assert.match(decodeURIComponent(new URL(await fallback.getAttribute("href")).hash),/subject:"New Contact Message from Fixture Customer" "customer@example.invalid"/);
   message.notification_status="failed";
   await show();
   await page.getByText("No accepted email reference is recorded.",{exact:false}).waitFor();
