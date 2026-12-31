@@ -55,25 +55,37 @@ type FiltersState = {
   tagIds: string[];
 };
 
-export default function PublicCatalogueClient({initialPage=null}:{initialPage?:{entries:CatalogueEntry[];total:number}|null}) {
+export default function PublicCatalogueClient({initialPage=null,preselect=null}:{initialPage?:{entries:CatalogueEntry[];total:number}|null;preselect?:CatalogueEntry|null}) {
   const searchParams = useSearchParams();
 
   const [entries, setEntries] = useState<CatalogueEntry[]>(initialPage?.entries??[]);
   const [shortlist, setShortlist] = useState<ShortlistItem[]>([]);
   const [loadedShortlist, setLoadedShortlist] = useState(false);
+  const [initialDrawer,setInitialDrawer]=useState(false);
   useEffect(() => {
+    let items:ShortlistItem[]=[];
     try {
       const stored = JSON.parse(localStorage.getItem("gaur-stone-shortlist-v1") || "[]");
       if (Array.isArray(stored)) {
         const seen = new Set<string>();
-        setShortlist(stored.filter(item => item && typeof item.id === "string" &&
+        items=stored.filter(item => item && typeof item.id === "string" &&
           /^[0-9a-f-]{36}$/i.test(item.id) && !seen.has(item.id) && seen.add(item.id) &&
           typeof item.name === "string" && typeof item.serial_number === "string")
-          .slice(0, MAX_QUOTE_ITEMS).map(item => ({ id: item.id, name: item.name.slice(0, 200), serial_number: item.serial_number.slice(0, 100), quantity: typeof item.quantity === "string" ? item.quantity.slice(0,120) : "", notes: typeof item.notes === "string" ? item.notes.slice(0,300) : "", image_url:approvedShortlistImage(item.image_url), details:Array.isArray(item.details)?item.details.filter((tag:unknown)=>typeof tag==="string").slice(0,12).map((tag:string)=>tag.slice(0,100)):[] })));
+          .slice(0, MAX_QUOTE_ITEMS).map(item => ({ id: item.id, name: item.name.slice(0, 200), serial_number: item.serial_number.slice(0, 100), quantity: typeof item.quantity === "string" ? item.quantity.slice(0,120) : "", notes: typeof item.notes === "string" ? item.notes.slice(0,300) : "", image_url:approvedShortlistImage(item.image_url), details:Array.isArray(item.details)?item.details.filter((tag:unknown)=>typeof tag==="string").slice(0,12).map((tag:string)=>tag.slice(0,100)):[] }));
       }
     } catch { /* storage unavailable */ }
+    if(preselect){
+      if(!items.some(item=>item.id===preselect.id)&&items.length<MAX_QUOTE_ITEMS){
+        items.push({id:preselect.id,name:preselect.name,serial_number:preselect.serial_number,image_url:approvedShortlistImage(preselect.image_url),details:preselect.tags.map(tag=>tag.name).slice(0,12)});
+        trackAnalytics("shortlist_add",{item_type:"stone"});
+      }
+      setInitialDrawer(true);
+      const url=new URL(window.location.href);url.searchParams.delete("stone");
+      window.history.replaceState(window.history.state,"",url.pathname+url.search+url.hash);
+    }
+    setShortlist(items);
     setLoadedShortlist(true);
-  }, []);
+  }, [preselect]);
   useEffect(() => {
     if (loadedShortlist) try { localStorage.setItem("gaur-stone-shortlist-v1", JSON.stringify(shortlist)); } catch { /* storage unavailable */ }
   }, [shortlist, loadedShortlist]);
@@ -255,7 +267,7 @@ export default function PublicCatalogueClient({initialPage=null}:{initialPage?:{
 
   return (
     <div className="max-w-7xl mx-auto flex flex-col gap-3 w-full">
-      <QuoteShortlist items={shortlist} setItems={setShortlist} />
+      <QuoteShortlist items={shortlist} setItems={setShortlist} openOnMount={initialDrawer} />
       {flights.length>0&&createPortal(flights.map(({key,url,from,to})=><motion.img key={key} src={url} alt="" aria-hidden="true" data-shortlist-flight className="fixed pointer-events-none rounded-3xl shadow-xl object-cover origin-center z-[60]" style={{top:from.top,left:from.left,width:from.width,height:from.height}} initial={{x:0,y:0,scale:1,opacity:.95}} animate={{x:[0,(to.left+to.width/2-from.left-from.width/2)*.55,to.left+to.width/2-from.left-from.width/2],y:[0,(to.top+to.height/2-from.top-from.height/2)*.55-55,to.top+to.height/2-from.top-from.height/2],scale:[1,.32,.08],rotate:[0,-5,0],opacity:[.95,.9,0]}} transition={{duration:.68,ease:[.22,1,.36,1],times:[0,.56,1]}} onAnimationComplete={()=>setFlights(old=>old.filter(flight=>flight.key!==key))}/>),document.body)}
       <p role="status" className="sr-only">{shortlistNotice}</p>
       <FiltersBar

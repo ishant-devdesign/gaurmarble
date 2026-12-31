@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { getPublishedStonePage } from "@/lib/db/public-stones";
+import { getPublishedStonePage, getPublishedStone } from "@/lib/db/public-stones";
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 
@@ -11,11 +11,12 @@ import LegacyCTA from "@/components/public/legacy/LegacyCTA";
 type Props = {searchParams: Promise<Record<string,string|string[]|undefined>>};
 export async function generateMetadata({searchParams}:Props):Promise<Metadata>{
   const query=await searchParams;
-  return {...pageMetadata("/catalogue"),...(query.q||query.tags?{robots:{index:false,follow:true}}:{})};
+  return {...pageMetadata("/catalogue"),...(query.q||query.tags||query.stone?{robots:{index:false,follow:true}}:{})};
 }
 export default async function CataloguePage({searchParams}:Props) {
   const query=await searchParams;
   const initialPage=query.q||query.tags?null:await getPublishedStonePage().catch(()=>null);
+  const preselect=typeof query.stone==="string"?await getPublishedStone(query.stone).catch(()=>null):null;
   return (
     <main className="flex flex-col gap-3">
       <div className="w-full scroll-mt-22 lg:scroll-mt-26">
@@ -32,7 +33,7 @@ export default async function CataloguePage({searchParams}:Props) {
           </div>
         }
       >
-        <PublicCatalogueClient initialPage={initialPage} />
+        <PublicCatalogueClient initialPage={initialPage} preselect={preselect} />
       </Suspense>
 
       <LegacyCTA />

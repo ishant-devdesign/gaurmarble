@@ -9,7 +9,7 @@ import type { RequestedItem } from "@/lib/inquiry/validation";
 export type ShortlistItem = RequestedItem & { name: string; serial_number: string; image_url?: string | null; details?: string[] };
 export const SHORTLIST_TRIGGER_ID="stone-shortlist-trigger";
 
-export default function QuoteShortlist({ items, setItems }: { items: ShortlistItem[]; setItems: (items: ShortlistItem[]) => void }) {
+export default function QuoteShortlist({ items, setItems, openOnMount=false }: { items: ShortlistItem[]; setItems: (items: ShortlistItem[]) => void; openOnMount?:boolean }) {
   const [mounted,setMounted]=useState(false);
   const [open,setOpen]=useState(false);
   const [closing,setClosing]=useState(false);
@@ -20,13 +20,14 @@ export default function QuoteShortlist({ items, setItems }: { items: ShortlistIt
   const scroll=useRef<HTMLDivElement>(null);
   const reduced=useReducedMotion();
   useEffect(()=>setMounted(true),[]);
+  useEffect(()=>{if(openOnMount)setOpen(true);},[openOnMount]);
   useEffect(()=>{
-    if(!open)return;
+    if(!open||!mounted)return;
     if(dialog.current&&!dialog.current.open)dialog.current.showModal();
     const old=document.body.style.overflow;
     document.body.style.overflow="hidden";
     return()=>{document.body.style.overflow=old;};
-  },[open]);
+  },[open,mounted]);
   useEffect(()=>{scroll.current?.scrollTo({top:0,behavior:"instant"});},[step]);
   function dismiss(){
     if(closing||submitting)return;
