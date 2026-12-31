@@ -54,6 +54,8 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
  let logs="";app.stdout.on("data",x=>logs+=x);app.stderr.on("data",x=>logs+=x);
  try {
   for(let i=0;i<100;i++){try{if((await fetch("http://127.0.0.1:54322/")).ok)break;}catch{}await new Promise(r=>setTimeout(r,200));}
+  const blocked=await fetch("http://127.0.0.1:54322/admin/entry/new",{redirect:"manual"});
+  assert.equal(blocked.status,307);assert.equal(blocked.headers.get("location"),"/admin");
   const api=async(path,body)=>{
     const r=await fetch(`http://127.0.0.1:54322${path}`,{headers:{cookie,"Content-Type":"application/json"},...(body?{method:"POST",body:JSON.stringify(body)}:{})});
     return [r.status,await r.json()];
