@@ -2,11 +2,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-const origin="http://127.0.0.1:54322";
+const port=process.env.GAUR_PUBLIC_TEST_PORT||"54322";
+const origin=`http://127.0.0.1:${port}`;
 const image="https://afbsvfbbbllhvtskrpus.supabase.co/storage/v1/object/public/catalogue-images/fixture.png";
 const entries=Array.from({length:3},(_,i)=>({id:`550e8400-e29b-41d4-a716-44665544000${i}`,serial_number:`STONE-${i+1}`,name:`Stone ${i+1}`,description:i===1?"Longer stone description with extra details. ".repeat(10):"Short description",image_url:image,tags:[{id:"stone",name:"Marble",group:{icon:"tag",name:"Stone Type"}}]}));
 test("equal public cards, photo-flight, persisted shortlist drawer and authenticated-free quote submission from mobile",{timeout:120000},async()=>{
- const app=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","54322"],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54321",NEXT_PUBLIC_SUPABASE_ANON_KEY:"test-only",SUPABASE_SERVICE_ROLE_KEY:"test-only",NEXT_TELEMETRY_DISABLED:"1"},stdio:["ignore","pipe","pipe"]});
+ const app=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p",port],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54321",NEXT_PUBLIC_SUPABASE_ANON_KEY:"test-only",SUPABASE_SERVICE_ROLE_KEY:"test-only",NEXT_TELEMETRY_DISABLED:"1"},stdio:["ignore","pipe","pipe"]});
  let logs="";app.stdout.on("data",x=>logs+=x);app.stderr.on("data",x=>logs+=x);
  const {chromium}=await import(process.env.GAUR_PLAYWRIGHT_MODULE);
  const browser=await chromium.launch({executablePath:process.env.GAUR_CHROMIUM_PATH||"/tmp/chromium",headless:true,args:["--no-sandbox","--disable-background-networking","--disable-gpu"]});
@@ -27,7 +28,7 @@ test("equal public cards, photo-flight, persisted shortlist drawer and authentic
   });
   const p=await ctx.newPage();p.on("pageerror",e=>logs+="\nBROWSER: "+e.message);
   await p.goto(origin+"/catalogue");
-  const consent=p.getByRole("button",{name:"Necessary only"});if(await consent.isVisible())await consent.click();
+  const consent=p.getByRole("button",{name:"Necessary only"});await consent.waitFor({timeout:10000});await consent.click();
   const cards=p.locator("[data-public-stone]");await cards.nth(2).waitFor();
   await cards.first().scrollIntoViewIfNeeded();await p.waitForTimeout(450);
   const rects=await cards.evaluateAll(elements=>elements.map(e=>({height:e.getBoundingClientRect().height,buttonBottom:e.querySelector("button").getBoundingClientRect().bottom})));
