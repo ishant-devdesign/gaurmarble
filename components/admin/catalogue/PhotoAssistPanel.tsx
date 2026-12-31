@@ -138,6 +138,7 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
   }
 
   const suggestions = current ? suggestVisualTags(current.descriptor, current.groups) : [];
+  const selectedSuggestions = suggestions.filter(tag => selectedTagIds.includes(tag.id));
   const unselectedSuggestions = suggestions.filter(tag => !selectedTagIds.includes(tag.id) && !excludedSuggestionIds.has(tag.id));
   const reveal = (delay = 0) => ({
     initial: reduceMotion ? false : { opacity: 0, y: 6, filter: "blur(4px)" },
@@ -175,11 +176,11 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
           </div>
           <motion.div {...reveal(.05)} className="rounded-2xl bg-white border border-input-border p-3 space-y-2">
             <div className="flex flex-wrap justify-between items-center gap-2">
-              <h4 className="font-medium text-sm">Suggested tags</h4>
+              <div><h4 className="font-medium text-sm">Suggested tags</h4><p className="text-xs text-neutral-600">{suggestions.length} matched · {selectedSuggestions.length} already selected</p></div>
               <button type="button" className={primary} disabled={!unselectedSuggestions.length} onClick={()=>onApply({ tagIds: unselectedSuggestions.map(tag=>tag.id) })}>Apply all suggested tags ({unselectedSuggestions.length})</button>
             </div>
-            <p className="text-xs text-neutral-600">Review these measured visual colour or pattern suggestions. Uncheck any you do not want to apply. Stone type, finish and dimensions require your independent confirmation.</p>
-            {!suggestions.length && <p className="text-xs text-neutral-700">No matching visual tags in the current catalogue taxonomy. Choose the appropriate classifications manually.</p>}
+            <p className="text-xs text-neutral-600">Review the closest available colour or pattern tags. Already-selected matches remain visible. Stone type, finish and dimensions must be confirmed independently.</p>
+            {!suggestions.length && <p className="text-xs text-neutral-700">No reliable visual match in the current tag list. Use Quick stone details to choose the actual colour and classifications; no unsupported tags are invented.</p>}
             {suggestions.map(tag=>{
               const selected = selectedTagIds.includes(tag.id);
               const included = !excludedSuggestionIds.has(tag.id);
@@ -226,7 +227,7 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
       </AnimatePresence>
       <div className="border-t border-input-border pt-3 space-y-2">
         <h4 className="text-sm font-medium">Description helper</h4>
-        <p className="text-xs text-neutral-600">Drafts a description from the current photo’s measured colour, tonal contrast and visual detail, alongside your confirmed title and tags. Review and edit before saving; it does not identify stone species or invent specifications.</p>
+        <p className="text-xs text-neutral-600">Writes a customer-facing description from the stone’s visible appearance and confirmed title and tags. Review and edit before saving; it does not invent specifications.</p>
         <button type="button" className={secondary + " flex gap-2 items-center"} disabled={(!title.trim()&&!source) || descriptionLoading || busy} onClick={()=>void generateDescription()}><RefreshCw size={15} /> {descriptionLoading ? "Preparing…" : draftForSource ? "Regenerate description" : "Draft description"}</button>
         {(source||title.trim()) && <button type="button" className={secondary} disabled={descriptionLoading||busy} onClick={()=>void generateDescription(true)}>Answer quick questions</button>}
         {draftForSource && <div className="space-y-2 rounded-2xl bg-white p-3">

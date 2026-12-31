@@ -176,16 +176,29 @@ export async function describePhotoSource(source: PhotoSource, signal: AbortSign
 
 export function groupKind(groupName: string): "color" | "material" | "pattern" | "finish" | null {
   const name = groupName.trim().toLowerCase();
-  if (/colou?r|shade|tone/.test(name)) return "color";
-  if (/material|stone type|marble type|granite type|^type$|^stone$/.test(name)) return "material";
+  if (/\b(material|stone type|marble type|granite type)\b|^type$|^stone$/.test(name)) return "material";
+  if (/\b(colou?rs?|shades?|tones?)\b/.test(name)) return "color";
   if (/vein|pattern|texture/.test(name)) return "pattern";
   if (/finish|surface/.test(name)) return "finish";
   return null;
 }
 
+/** Map visual shade families to actual catalogue labels. Prefer exact labels, then
+ * the nearest existing family names. A secondary colour is suggested only if it
+ * covers a substantial part of the image, not a few stray pixels. */
 export function colorTagIds(descriptor: PhotoDescriptor, groups: TagGroup[]) {
-  const aliases: Record<string,string[]> = { Grey: ["grey","gray"], Beige: ["beige","cream"], Brown: ["brown"], White: ["white"], Black: ["black"], Red: ["red"], Yellow: ["yellow","gold"], Green: ["green"], Blue: ["blue"], Purple: ["purple","violet"] };
-  return groups.filter(g => groupKind(g.name) === "color").flatMap(g => g.tags.filter(tag => aliases[descriptor.color]?.some(alias => tag.name.toLowerCase().trim() === alias))).map(t => t.id);
+  const tags = groups.filter(g => groupKind(g.name) === "color").flatMap(g => g.tags);
+  const normalize = (name: string) => name.toLowerCase().trim().replace(/\s+/g," ");
+  const exact: Record<string,string[]> = { Grey:["grey","gray"], Beige:["beige","cream"], Brown:["brown"], White:["white"], Black:["black"], Red:["red"], Yellow:["yellow","gold"], Green:["green"], Blue:["blue"], Purple:["purple","violet"] };
+  const families: Record<string,RegExp> = { Grey:/\b(gr[ae]y|silver)\b/, Beige:/\b(beige|cream|sand|tan|camel brown|light brown|ivory)\b/, Brown:/\b(brown|tan|camel)\b/, White:/\b(white|ivory)\b/, Black:/\bblack\b/, Red:/\b(red|rust|burgundy)\b/, Yellow:/\b(yellow|gold|golden)\b/, Green:/\bgreen\b/, Blue:/\bblue\b/, Purple:/\b(purple|violet)\b/ };
+  const palette = COLORS.map((color,i)=>({color,share:descriptor.histogram[i]??0})).sort((a,b)=>b.share-a.share).filter((shade,index)=>index===0||shade.share>=.22).slice(0,2);
+  const ids = palette.flatMap(({color})=>{
+    const matched=tags.filter(tag=>exact[color].includes(normalize(tag.name)));
+    if(matched.length)return matched.map(tag=>tag.id);
+    const family=tags.filter(tag=>families[color].test(normalize(tag.name)));
+    return family.slice(0,2).map(tag=>tag.id);
+  });
+  return [...new Set(ids)];
 }
 
 export function candidateTags(reference: CatalogueReference, groups: TagGroup[]) {
@@ -208,7 +221,7 @@ export function suggestVisualTags(descriptor: PhotoDescriptor, groups: TagGroup[
     const kind = groupKind(group.name);
     for (const tag of group.tags) {
       if (ids.has(tag.id) && kind === "color") {
-        suggestions.push({ ...tag, group: group.name, reason: "Estimated dominant colour from this photo" });
+        suggestions.push({ ...tag, group: group.name, reason: "Closest available catalogue shade to the colours in this photo" });
       } else if (kind === "pattern") {
         const label = tag.name.trim().toLowerCase();
         const linear = appearance.pattern.includes("linear pattern") && /^(linear|linear pattern|striped|stripe|stripes|directional)$/.test(label);
@@ -244,26 +257,43 @@ export function visualAppearance(descriptor: PhotoDescriptor) {
   return { color, contrast, texture, pattern };
 }
 
+function words(values:string[]) {
+  const items=[...new Set(values.map(value=>value.trim().toLowerCase()).filter(Boolean))];
+  return items.length>2?`${items.slice(0,-1).join(", ")} and ${items.at(-1)}`:items.join(" and ");
+}
+function sentence(value:string) { return value.trim().replace(/[.!?]+$/, "")+"."; }
+
 export function descriptionVariant(title: string, selectedIds: string[], groups: TagGroup[], variant: number, visual?: PhotoDescriptor) {
-  const confirmedTitle = title.trim();
-  if (!confirmedTitle) return "";
-  const selected = new Set(selectedIds);
-  const attributes = groups.filter(g => groupKind(g.name) !== null).flatMap(g => {
-    const names = g.tags.filter(t => selected.has(t.id)).map(t => t.name.trim()).filter(Boolean);
-    return names.length ? [g.name.trim() + ": " + names.join(", ")] : [];
-  });
-  const appearance = visual ? visualAppearance(visual) : null;
-  const texts = appearance ? [
-    `The photograph of ${confirmedTitle} reveals ${appearance.color}, with ${appearance.contrast} and ${appearance.texture}.`,
-    `${confirmedTitle} is shown in ${appearance.color}. The image combines ${appearance.contrast} with ${appearance.texture}.`,
-    `A closer look at ${confirmedTitle} brings out ${appearance.color}, ${appearance.contrast} and ${appearance.texture} in the photographed surface.`,
-  ] : [
-    `${confirmedTitle} is featured in the Gaur Marble & Granite stone catalogue.`,
-    `Discover ${confirmedTitle} in our stone collection.`,
-    `Explore the catalogue entry for ${confirmedTitle}.`,
-  ];
-  const index = ((variant % texts.length) + texts.length) % texts.length;
-  return texts[index] + (appearance?.pattern ? " " + appearance.pattern : "") + (attributes.length ? " Catalogue attributes: " + attributes.join("; ") + "." : "");
+  const name=title.trim(); if(!name)return "";
+  const selected=new Set(selectedIds);
+  const known=(kind:ReturnType<typeof groupKind>)=>words(groups.filter(group=>groupKind(group.name)===kind).flatMap(group=>group.tags.filter(tag=>selected.has(tag.id)).map(tag=>tag.name)));
+  const material=known("material"), color=known("color"), finish=known("finish"), pattern=known("pattern");
+  const measured=visual?visualAppearance(visual):null;
+  const tones=color?`${color} tones`:measured?.color;
+  const stone=material||"stone";
+  const article=/^[aeiou]/i.test(stone)?"an":"a";
+  const materialLabel=material?`${material} stone`:"stone";
+  const lines:string[]=[];
+  const index=((variant%3)+3)%3;
+  // The public description describes the stone, not the scan or the admin taxonomy.
+  if(index===0) {
+    if(!material&&!tones&&!finish) lines.push(`${name} is part of our stone collection.`);
+    else lines.push(`${name} is ${article} ${materialLabel}${tones?` with ${tones}`:""}${finish?`${tones?" and":" with"} a ${finish} finish`:""}.`);
+  } else if(index===1 && tones) {
+    lines.push(`${name}${material?`, ${article} ${materialLabel},`:""} features ${tones}${finish?` and a ${finish} finish`:""}.`);
+  } else {
+    lines.push(`${name}${material?` is ${article} ${materialLabel} selection`:""}${tones?`${material?" with":" features"} ${tones}`:material?"":" is part of our stone collection"}${finish?`${tones?" and":" with"} a ${finish} finish`:""}.`);
+  }
+  if(visual){
+    const detail=visual.edge<.025?"a restrained, even appearance":visual.edge<.075?"subtle surface detail":"distinct surface markings";
+    const contrast=visual.contrast<.065?"a consistent tone":visual.contrast<.18?"soft tonal variation":"pronounced light-and-dark contrast";
+    const directional=measured?.pattern.includes("linear pattern");
+    if(directional)lines.push(`Linear tonal patterns and ${contrast} give the surface a distinct visual character.`);
+    else if(visual.edge<.025&&visual.contrast<.065)lines.push("Its even appearance gives the stone an understated character.");
+    else if(index===1)lines.push(`The surface has ${detail}, complemented by ${contrast}.`);
+    else lines.push(`${contrast.charAt(0).toUpperCase()+contrast.slice(1)} and ${detail} give the surface its character.`);
+  } else if(pattern)lines.push(`The surface features a ${pattern} pattern.`);
+  return lines.join(" ");
 }
 
 function validGroups(value: unknown): TagGroup[] {
@@ -385,17 +415,17 @@ export function buildGuidedDraft(input: {
       if (group?.tags.some(tag=>tag.id===answer.id) && question.choices.some(choice=>choice.id===answer.id)) {
         if (!selected.has(answer.id)) added.add(answer.id);
         selected.add(answer.id);
-        if (/thickness/i.test(group.name)) { const known=group.tags.find(tag=>tag.id===answer.id); if(known)userDetails.push(`${group.name}: ${known.name}`); }
+        if (/thickness/i.test(group.name)) { const known=group.tags.find(tag=>tag.id===answer.id); if(known)userDetails.push(`The confirmed thickness is ${known.name}`); }
       }
     } else if (answer.mode === "other" && question.groupName) {
       const detail=clean(answer.text,180);
-      if(detail)userDetails.push(`${question.groupName}: ${detail}`);
+      if(detail)userDetails.push(question.groupName.match(/finish|surface/i)?`The finish is ${detail}`:question.groupName.match(/colou?r/i)?`The colour is ${detail}`:question.groupName.match(/thickness/i)?`The thickness is ${detail}`:question.groupName.match(/type|material/i)?`The stone type is ${detail}`:detail);
     }
   }
   if (!title && input.visual) title=suggestedTitle(input.visual);
   if (!title) return {title:"",description:"",tagIds:[...added]};
   let description=descriptionVariant(title,[...selected],input.groups,input.variant??0,input.visual);
-  if (userDetails.length) description += " Additional confirmed details: " + userDetails.join("; ") + ".";
+  if (userDetails.length) description += " " + userDetails.map(sentence).join(" ");
   const note=clean(input.note??"",400);
   if(note) description += " " + note;
   return {title,description,tagIds:[...added]};

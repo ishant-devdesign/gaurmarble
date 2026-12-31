@@ -52,10 +52,10 @@ test("only actual available color and reviewed reference material/pattern tags; 
 test("description uses confirmed current title and tags, not reference identity or fabricated facts", () => {
   const text = descriptionVariant("My confirmed slab",["grey","marble","polished","italy","floor","thickness"],groups,0);
   assert.match(text,/My confirmed slab/);
-  assert.match(text,/Colour: Gray/);
-  assert.match(text,/Material: Marble/);
-  assert.match(text,/Finish: Polished/);
-  assert.doesNotMatch(text,/Italy|Flooring|20 mm|premium|durable/);
+  assert.match(text,/gray tones/);
+  assert.match(text,/marble/);
+  assert.match(text,/polished finish/);
+  assert.doesNotMatch(text,/Italy|Flooring|20 mm|premium|durable|catalogue attributes|photograph of|Colour:/i);
   assert.notEqual(text,descriptionVariant("My confirmed slab",["grey","marble","polished","italy","floor","thickness"],groups,1));
   assert.equal(descriptionVariant("",["grey"],groups,0),"");
 });
@@ -142,8 +142,8 @@ test("description derives colour, contrast, and directional visual patterns from
   assert.match(text,/Mango/);
   assert.match(text,/white and grey|grey and white/);
   assert.match(text,/light-and-dark contrast/);
-  assert.match(text,/linear pattern/);
-  assert.match(text,/Material: Marble/);
+  assert.match(text,/Linear tonal patterns/);
+  assert.match(text,/marble/);
   assert.doesNotMatch(text,/thickness|origin|Italian|polished|certified|durable/);
   const alternate=descriptionVariant("Mango",["marble"],groups,1,beige);
   assert.match(alternate,/beige/);
@@ -237,4 +237,17 @@ test("only validated existing taxonomy answers become proposed tags; notes and O
   assert.doesNotMatch(result.description,/unlisted|Italy|20 mm|Flooring/);
   const skip=buildGuidedDraft({title:"Mango",selectedTagIds:["marble"],groups,visual,questions:buildPhotoGuideQuestions("Mango",["marble"],groups,visual),answers:{surface:{mode:"skip"}}});
   assert.equal(skip.title,"Mango");assert.deepEqual(skip.tagIds,[]);assert.doesNotMatch(skip.description,/Polished/);
+});
+
+test("Bridgestone-style catalogue descriptions are natural and shade families resolve to real tags",()=>{
+  const taxonomy=[{id:"color",name:"Color",tags:[{id:"light-brown",name:"Light brown"},{id:"camel-brown",name:"Camel Brown"},{id:"yellow",name:"Yellow"},{id:"white",name:"White"}]},{id:"material",name:"Stone Type",tags:[{id:"onyx",name:"Onyx"}]},{id:"finish",name:"Finish",tags:[{id:"matte",name:"Matte"}]}];
+  const beige=patch([199,174,146]);
+  assert.deepEqual(colorTagIds(beige,taxonomy),["light-brown","camel-brown"]);
+  const yellow=patch(i=>i%2?[250,205,45]:[230,210,60]);
+  assert.deepEqual(colorTagIds(yellow,taxonomy),["yellow"]);
+  for(let v=0;v<3;v++){
+    const draft=descriptionVariant("Bridgestone",["yellow","matte","onyx"],taxonomy,v,beige);
+    assert.match(draft,/Bridgestone/);assert.match(draft,/onyx/);assert.match(draft,/yellow tones/);assert.match(draft,/matte finish/);
+    assert.doesNotMatch(draft,/beige|a onyx|photograph|Catalogue attributes|Color:|Finish:|Stone Type:|premium|durable|Italian/i);
+  }
 });
