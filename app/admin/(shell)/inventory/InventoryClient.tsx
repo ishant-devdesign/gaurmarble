@@ -180,9 +180,10 @@ export default function InventoryClient() {
     if(prefetchTimer.current){clearTimeout(prefetchTimer.current);prefetchTimer.current=null;}
     if(force)cache.current.invalidate();
     const key=`${queryKey}:${pageNumber}`;
-    // Keep adjacent authorized requests useful during rapid previous/next;
-    // cancel distant requests and all old-filter requests on invalidation.
-    cache.current.keepPending([key,`${queryKey}:${pageNumber-1}`,`${queryKey}:${pageNumber+1}`]);
+    // Keep at most a two-page neighborhood in flight. A back click from
+    // page 2 to 1 should retain its existing page-3 prefetch in case the
+    // user immediately goes forward; distant jumps and filters still abort.
+    cache.current.keepPending([-2,-1,0,1,2].map(delta=>`${queryKey}:${pageNumber+delta}`));
     const {q,mode}=parseSearch();
     const loader=(p:number)=>(signal:AbortSignal)=> {
       const params=new URLSearchParams({limit:String(pageSize),page:String(p)});
