@@ -35,6 +35,7 @@ export function launchShortlistFlight(
   const sy = from.top + from.height / 2;
   const duration = 780;
   let started: number | null = null;
+  let arrivedAt: number | null = null;
   let frame = 0;
   let done = false;
   const stop = () => {
@@ -66,8 +67,12 @@ export function launchShortlistFlight(
     const shrink = Math.pow(travel, 1.65);
     const scale = 1 + (landingScale - 1) * shrink;
     artwork.style.transform = `translate3d(${(tx - sx)*travel}px,${(ty - sy)*travel - arc}px,0) scale(${scale})`;
-    if (p === 1) artwork.setAttribute("data-shortlist-flight-arrived", "");
-    if (elapsed >= duration + 80) {
+    if (p === 1) {
+      artwork.setAttribute("data-shortlist-flight-arrived", "");
+      arrivedAt ??= now;
+    }
+    // Hold after the first rendered landing, even if a slow device skipped frames.
+    if (arrivedAt !== null && now - arrivedAt >= 80) {
       stop();
       if (target.isConnected && !preference.matches) {
         target.animate([
