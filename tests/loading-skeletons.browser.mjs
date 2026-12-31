@@ -67,7 +67,7 @@ const fixture=createServer(async(req,res)=>{
    if(url.searchParams.has("id"))return send([{id,status:"draft",name:"Granite",serial_number:"1",image_url:"/fixture.png"}]);
    const select=url.searchParams.get("select")??"";
    if(failPublic&&!select.includes("status")){await wait(700);return send({message:"synthetic unavailable"},503);}
-   await wait(800);
+   await wait(url.searchParams.get("offset")==="10"?1600:800);
    const all=Array.from({length:25},(_,i)=>({id:`550e8400-e29b-41d4-a716-44665544${String(i+1000).padStart(4,"0")}`,serial_number:String(i+1),name:`Stone ${i+1}`,status:"published",updated_at:"2026-12-30T00:00:00Z",description:"Fixture stone",entry_tags:[]}));
    const offset=Number(url.searchParams.get("offset")??0),limit=Number(url.searchParams.get("limit")??25);
    const rows=url.searchParams.has("filter_tag_0.tag_id")?all.slice(0,1):all;
@@ -98,8 +98,8 @@ test("destination skeletons, always-mounted pagination, prefetched request dedup
   await context.route("**/*",route=>route.request().url().startsWith("http://127.0.0.1:")?route.continue():route.abort());
   const page=await context.newPage();
   page.on("pageerror",error=>log+="\nBROWSER "+error.message);
-  await page.goto("http://127.0.0.1:54322/admin/inventory");
-  await page.locator('[data-skeleton="inventory-card"]').first().waitFor();
+  await page.goto("http://127.0.0.1:54322/admin/inventory",{waitUntil:"domcontentloaded"});
+  await page.locator('[data-skeleton="inventory-card"]').first().waitFor({timeout:8000}).catch(error=>{throw new Error("inventory skeleton missing: "+error.message);});
   await page.getByRole("heading",{name:"Stone 1",exact:true}).waitFor();
   const aside=page.locator("aside").first();
   await aside.evaluate(el=>el.dataset.skeletonTest="persistent");
@@ -111,7 +111,7 @@ test("destination skeletons, always-mounted pagination, prefetched request dedup
   const prev=page.getByRole("button",{name:"Previous page",exact:true});
   const paginationRect=await next.boundingBox();
   const start=Date.now();await next.click();
-  await page.locator('[data-skeleton="inventory-card"]').first().waitFor();
+  await page.locator('[data-skeleton="inventory-card"]').first().waitFor({timeout:8000}).catch(error=>{throw new Error("next-page skeleton missing: "+error.message);});
   assert.ok(await prev.isVisible()&&await next.isVisible(),"pagination unmounted during load");
   assert.equal(await page.getByRole("button",{name:"Page 2",exact:true}).getAttribute("aria-current"),"page");
   assert.equal((await next.boundingBox()).y,paginationRect.y,"pagination shifted during page loading");
