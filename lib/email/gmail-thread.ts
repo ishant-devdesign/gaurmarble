@@ -29,16 +29,17 @@ export function verifiedThreadId(records: Reference[], expected: string): string
 export async function resolveGmailThread(mailbox:string,password:string,messageId:string):Promise<string|null> {
   const normalized=normalizeMessageId(messageId);
   if(!normalized||!password||!gmailThreadUrl("1",mailbox))return null;
+  const expected: string = normalized;
   const client=new ImapFlow({host:"imap.gmail.com",port:993,secure:true,auth:{user:mailbox,pass:password},logger:false,logRaw:false,disableAutoIdle:true,tls:{rejectUnauthorized:true,minVersion:"TLSv1.2"},connectionTimeout:4500,greetingTimeout:4500,socketTimeout:6500});
   client.on("error",()=>{});
   let timer: ReturnType<typeof setTimeout>|undefined;
   async function search(path:string){
     const lock=await client.getMailboxLock(path,{readOnly:true});
     try{
-      const uids=await client.search({header:{"Message-ID":normalized}},{uid:true});
+      const uids=await client.search({header:{"Message-ID":expected}},{uid:true});
       if(!Array.isArray(uids)||uids.length===0||uids.length>8)return null;
       const matches=await client.fetchAll(uids,{threadId:true,headers:["Message-ID"]},{uid:true});
-      return verifiedThreadId(matches,normalized);
+      return verifiedThreadId(matches,expected);
     } finally {lock.release();}
   }
   try {
