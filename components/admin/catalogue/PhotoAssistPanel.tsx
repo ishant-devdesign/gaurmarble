@@ -1,15 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ScanEye, RefreshCw, Check, Info } from "lucide-react";
+import { ScanEye, RefreshCw, Info, Plus, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import PhotoGuideDialog from "./PhotoGuideDialog";
 import {
-  analysePhoto, approvedReferenceUrl, candidateTags, colorTagIds, descriptionVariant, loadAssistTags,
-  suggestedTitle, type PhotoAnalysis, type TagGroup,
+  analysePhoto, approvedReferenceUrl, choosePhotoSource, candidateTags, describePhotoSource, descriptionVariant, loadAssistTags, visualAppearance,
+  suggestedTitle, suggestVisualTags, buildPhotoGuideQuestions, type GuideQuestion, type GuidedDraft, type PhotoAnalysis, type PhotoSource, type PhotoDescriptor, type TagGroup,
 } from "@/lib/catalogue/photo-assist";
 
-export type PhotoAssistPatch = { title?: string; description?: string; tagIds?: string[] };
+export type PhotoAssistPatch = { title?: string; description?: string; tagIds?: string[]; removeTagIds?: string[] };
 type Props = {
   photo: File | null;
+  existingPhotoUrl?: string | null;
+  entryId?: string;
   title: string;
   description: string;
   selectedTagIds: string[];
@@ -19,40 +23,56 @@ type Props = {
 const primary = "rounded-full bg-black text-white px-4 py-2 text-sm font-medium disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-accent";
 const secondary = "rounded-full border border-input-border bg-white px-4 py-2 text-sm hover:bg-input-background focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-50";
 
-export default function PhotoAssistPanel({ photo, title, description, selectedTagIds, onApply }: Props) {
-  const [analysis, setAnalysis] = useState<{ source: File; value: PhotoAnalysis } | null>(null);
-  const [pending, setPending] = useState<File | null>(null);
+export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, title, description, selectedTagIds, onApply }: Props) {
+  const source = choosePhotoSource(photo, existingPhotoUrl);
+  const reduceMotion = useReducedMotion();
+  const [excludedSuggestionIds, setExcludedSuggestionIds] = useState<Set<string>>(new Set());
+  const [analysis, setAnalysis] = useState<{ source: PhotoSource; value: PhotoAnalysis } | null>(null);
+  const [pending, setPending] = useState<PhotoSource | null>(null);
   const [error, setError] = useState("");
   const [groups, setGroups] = useState<TagGroup[]>([]);
-  const [descriptionDraft, setDescriptionDraft] = useState<{ title: string; tags: string; value: string; index: number } | null>(null);
+  const [descriptionDraft, setDescriptionDraft] = useState<{ source: PhotoSource | null; title: string; tags: string; value: string; index: number; usedPhoto: boolean; warning: string } | null>(null);
   const [descriptionLoading, setDescriptionLoading] = useState(false);
+  const [guide, setGuide] = useState<{source:PhotoSource|null; questions:GuideQuestion[]; groups:TagGroup[]; visual?:PhotoDescriptor; fromDescription:boolean}|null>(null);
+  const lastGuidedSource=useRef<PhotoSource|null|undefined>(undefined);
   const controller = useRef<AbortController | null>(null);
   const descriptionController = useRef<AbortController | null>(null);
 
   useEffect(() => () => {
     controller.current?.abort();
     controller.current = null;
-  }, [photo]);
-  useEffect(() => () => descriptionController.current?.abort(), []);
+  }, [source]);
+  useEffect(() => () => descriptionController.current?.abort(), [source]);
 
-  const current = analysis?.source === photo ? analysis.value : null;
-  const busy = !!photo && pending === photo;
+  const current = analysis?.source === source ? analysis.value : null;
+  const busy = !!source && pending === source;
   const tagSignature = [...selectedTagIds].sort().join(",");
-  const draftCurrent = descriptionDraft?.title === title && descriptionDraft.tags === tagSignature
-    ? descriptionDraft : null;
+  const draftForSource = descriptionDraft?.source === source ? descriptionDraft : null;
+  const draftCurrent = draftForSource?.title === title && draftForSource.tags === tagSignature ? draftForSource : null;
+
+  function promptGuide(known:TagGroup[],visual:PhotoDescriptor|undefined, fromDescription:boolean, force=false) {
+    if (!force && lastGuidedSource.current===source) return false;
+    const questions=buildPhotoGuideQuestions(title,selectedTagIds,known,visual);
+    if (!questions.length) return false;
+    lastGuidedSource.current=source;
+    setGuide({source,questions,groups:known,visual,fromDescription});
+    return true;
+  }
 
   async function run() {
-    if (!photo || busy) return;
+    if (!source || busy || descriptionLoading) return;
     controller.current?.abort();
     const request = new AbortController();
     controller.current = request;
-    setPending(photo);
+    setPending(source);
     setError("");
     try {
-      const value = await analysePhoto(photo, request.signal);
+      const value = await analysePhoto(source, request.signal, entryId, existingPhotoUrl);
       if (request.signal.aborted) return;
-      setAnalysis({ source: photo, value });
+      setAnalysis({ source, value });
+      setExcludedSuggestionIds(new Set());
       setGroups(value.groups);
+      promptGuide(value.groups,value.descriptor,false);
     } catch (failure) {
       if (!request.signal.aborted)
         setError(failure instanceof Error ? failure.message : "Could not analyse this photo. You can continue manually.");
@@ -70,68 +90,117 @@ export default function PhotoAssistPanel({ photo, title, description, selectedTa
     setPending(null);
   }
 
-  async function generateDescription() {
-    if (!title.trim() || descriptionLoading) return;
+  async function generateDescription(forceGuide=false) {
+    if ((!title.trim()&&!source) || descriptionLoading || busy) return;
     const request = new AbortController();
     descriptionController.current?.abort();
     descriptionController.current = request;
     setDescriptionLoading(true);
     const index = (draftCurrent?.index ?? -1) + 1;
     let known = groups;
+    let visual = current?.descriptor;
+    let warning = "";
     try {
-      if (!known.length && selectedTagIds.length) known = await loadAssistTags(request.signal);
+      if (source && !visual) {
+        try { visual = await describePhotoSource(source, request.signal); }
+        catch { if (request.signal.aborted) return; warning = "Current photo could not be read. This draft uses only the confirmed title and available tags."; }
+      }
+      if (!known.length) {
+        try { known = await loadAssistTags(request.signal); }
+        catch { if (request.signal.aborted) return; warning += (warning ? " " : "") + "Some confirmed tags could not be loaded."; }
+      }
       if (request.signal.aborted) return;
       setGroups(known);
-    } catch { if (request.signal.aborted) return; /* safe title-only fallback */ }
-    finally {
+      if (promptGuide(known,visual,true,forceGuide)) return;
+      if(!title.trim()) { setError("Enter a verified name or choose the visual title suggestion to draft a description."); return; }
+      setDescriptionDraft({ source, title, tags: tagSignature, value: descriptionVariant(title, selectedTagIds, known, index, visual), index, usedPhoto: !!visual, warning });
+    } finally {
       if (descriptionController.current === request) setDescriptionLoading(false);
     }
-    if (!request.signal.aborted) setDescriptionDraft({ title, tags: tagSignature, value: descriptionVariant(title, selectedTagIds, known, index), index });
+  }
+
+  function acceptGuide(draft:GuidedDraft){
+    if(guide?.source!==source)return;
+    onApply({title:draft.title,description:draft.description,tagIds:draft.tagIds});
+    setGuide(null);
+  }
+  function skipGuide(){
+    if(guide?.fromDescription && title.trim()){
+      const value=descriptionVariant(title,selectedTagIds,guide.groups,0,guide.visual);
+      setDescriptionDraft({source,title,tags:tagSignature,value,index:0,usedPhoto:!!guide.visual,warning:""});
+    }
+    setGuide(null);
   }
 
   function toggleSuggestedTag(id: string) {
-    if (!selectedTagIds.includes(id)) onApply({ tagIds: [id] });
+    if (selectedTagIds.includes(id)) onApply({ removeTagIds: [id] });
+    else onApply({ tagIds: [id] });
   }
 
-  const localColorTags = current ? colorTagIds(current.descriptor, current.groups)
-    .map(id => current.groups.flatMap(g => g.tags).find(t => t.id === id)).filter(Boolean) : [];
+  const suggestions = current ? suggestVisualTags(current.descriptor, current.groups) : [];
+  const unselectedSuggestions = suggestions.filter(tag => !selectedTagIds.includes(tag.id) && !excludedSuggestionIds.has(tag.id));
+  const reveal = (delay = 0) => ({
+    initial: reduceMotion ? false : { opacity: 0, y: 6, filter: "blur(4px)" },
+    animate: { opacity: 1, y: 0, filter: "blur(0px)" },
+    transition: { duration: reduceMotion ? 0 : .26, delay: reduceMotion ? 0 : delay },
+  });
   return (
     <section aria-label="Photo assist" className="rounded-3xl border border-input-border bg-input-background p-4 space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div>
           <h3 className="font-medium text-lg flex items-center gap-2"><ScanEye size={20} /> Photo assist</h3>
-          <p className="text-xs text-neutral-600 mt-1">Local colour and texture matching, using your existing public catalogue. Your new photo stays on this device until you publish.</p>
+          <p className="text-xs text-neutral-600 mt-1">Analysis runs in this browser. A saved catalogue photo is read from your own catalogue storage; a newly selected or edited image stays on this device until you save or publish.</p>
         </div>
       </div>
-      {photo ? (
+      {source ? (
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={run} disabled={busy} className={primary}>{busy ? "Comparing photos…" : current ? "Analyse again" : "Suggest from photo"}</button>
+          <button type="button" onClick={run} disabled={busy || descriptionLoading} className={primary}>{busy ? "Comparing photos…" : current ? "Analyse again" : photo ? "Suggest from photo" : "Analyse current photo"}</button>
           {busy && <button type="button" onClick={cancel} className={secondary}>Cancel</button>}
         </div>
-      ) : <p className="text-xs text-neutral-600">Choose or capture a stone photo above to get visual suggestions.</p>}
+      ) : <p className="text-xs text-neutral-600">{existingPhotoUrl ? "The existing image is not from approved catalogue storage. Choose or capture a local stone photo to analyse it." : "Choose or capture a stone photo above to get visual suggestions."}</p>}
       {busy && <p role="status" className="text-xs text-neutral-600">Reading colours and comparing available reference photos locally.</p>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <AnimatePresence initial={false}>
       {current && (
-        <div className="space-y-3" aria-live="polite">
+        <motion.div key="photo-analysis-results" initial={reduceMotion ? false : { height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={reduceMotion ? {} : { height: 0, opacity: 0 }} transition={{ duration: reduceMotion ? 0 : .3, ease: "easeOut" }} className="overflow-hidden">
+        <div className="space-y-3 pt-1" aria-live="polite">
           <p className="text-xs text-neutral-700 flex gap-2"><Info size={16} className="shrink-0" /> Lighting, camera angle and similar patterns can mislead. This cannot determine stone species, origin, finish, thickness, or dimensions. Review and confirm all suggestions.</p>
           {current.descriptor.lightness < 0.18 && <p className="text-sm text-amber-800">Photo is very dark. Better lighting may improve the estimate.</p>}
           {current.descriptor.lightness > 0.88 && <p className="text-sm text-amber-800">Photo is very bright. Check that highlights still show the stone texture.</p>}
           <div className="rounded-2xl bg-white p-3 space-y-2">
             <p className="text-xs text-neutral-600">Estimated dominant colour: <strong>{current.descriptor.color}</strong></p>
             <p className="font-medium">{suggestedTitle(current.descriptor)}</p>
+            <p className="text-xs text-neutral-700">Visible appearance: {visualAppearance(current.descriptor).contrast}, {visualAppearance(current.descriptor).texture}. {visualAppearance(current.descriptor).pattern}</p>
             {title !== suggestedTitle(current.descriptor) && <button type="button" className={secondary} onClick={() => onApply({ title: suggestedTitle(current.descriptor) })}>{title.trim() ? "Replace title with suggestion" : "Use suggested title"}</button>}
-            {localColorTags.length ? <div className="flex flex-wrap gap-2">
-              {localColorTags.map(tag => tag && <button key={tag.id} type="button" disabled={selectedTagIds.includes(tag.id)} className={secondary} onClick={() => toggleSuggestedTag(tag.id)}>{selectedTagIds.includes(tag.id) ? <Check size={14} className="inline" /> : "+"} {tag.name}</button>)}
-            </div> : <p className="text-xs text-neutral-600">No matching colour tag in your existing tags. You can choose one manually.</p>}
           </div>
-          <div className="space-y-2">
+          <motion.div {...reveal(.05)} className="rounded-2xl bg-white border border-input-border p-3 space-y-2">
+            <div className="flex flex-wrap justify-between items-center gap-2">
+              <h4 className="font-medium text-sm">Suggested tags</h4>
+              <button type="button" className={primary} disabled={!unselectedSuggestions.length} onClick={()=>onApply({ tagIds: unselectedSuggestions.map(tag=>tag.id) })}>Apply all suggested tags ({unselectedSuggestions.length})</button>
+            </div>
+            <p className="text-xs text-neutral-600">Review these measured visual colour or pattern suggestions. Uncheck any you do not want to apply. Stone type, finish and dimensions require your independent confirmation.</p>
+            {!suggestions.length && <p className="text-xs text-neutral-700">No matching visual tags in the current catalogue taxonomy. Choose the appropriate classifications manually.</p>}
+            {suggestions.map(tag=>{
+              const selected = selectedTagIds.includes(tag.id);
+              const included = !excludedSuggestionIds.has(tag.id);
+              return <div key={tag.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-input-border pt-2">
+                <label className="flex items-start gap-2 min-w-0 flex-1 text-sm">
+                  <input type="checkbox" checked={included} disabled={selected} onChange={()=>setExcludedSuggestionIds(previous=>{const next=new Set(previous);if(next.has(tag.id))next.delete(tag.id);else next.add(tag.id);return next;})} className="mt-0.5 accent-black shrink-0" aria-label={`Include ${tag.name} in suggested tags`} />
+                  <span><span className="font-medium">{tag.name}</span> <span className="text-xs text-neutral-500">· {tag.group}</span><span className="block text-xs text-neutral-600">{tag.reason}</span></span>
+                </label>
+                <button type="button" className={secondary+" min-w-24 flex justify-center items-center gap-1"} disabled={!selected&&!included} aria-label={selected?`Remove suggested tag ${tag.name}`:`Apply suggested tag ${tag.name}`} onClick={()=>toggleSuggestedTag(tag.id)}>{selected?<><X size={14}/> Remove</>:<><Plus size={14}/> Apply</>}</button>
+                {selected&&<span className="sr-only">Selected</span>}
+              </div>;
+            })}
+          </motion.div>
+          <motion.div {...reveal(.14)} className="space-y-2">
             <h4 className="font-medium text-sm">Visually similar catalogue entries</h4>
-            <p className="text-xs text-neutral-600">Compared {current.compared} readable reference photos{current.total > current.compared ? ` from ${current.total} published entries` : ""}. These are appearance matches, not identity predictions.</p>
+            <p className="text-xs text-neutral-600">Compared {current.compared} readable reference photos{current.total > current.compared ? ` from ${current.total} published entries` : ""}. These are informational reference matches, not identity predictions or automatic tag suggestions.</p>
             {!current.matches.length && <p className="text-xs text-neutral-700">No sufficiently similar reference found.</p>}
-            {current.matches.map(({reference,score}) => {
+            {current.matches.map(({reference,score},index) => {
               const tags = candidateTags(reference, current.groups);
               const preview = approvedReferenceUrl(reference.image_url, window.location.origin);
-              return <div className="rounded-2xl bg-white border border-input-border p-3 space-y-2" key={reference.id}>
+              return <motion.div {...reveal(.18 + index*.05)} className="rounded-2xl bg-white border border-input-border p-3 space-y-2" key={reference.id}>
                 <div className="flex items-start gap-2">
                   {preview && (
                     // An approved published reference URL only; the new photo is never sent.
@@ -145,23 +214,30 @@ export default function PhotoAssistPanel({ photo, title, description, selectedTa
                   </div>
                 </div>
                 {score >= .97 && <p className="text-xs text-amber-800">Very similar appearance. Check this existing entry before publishing to avoid an accidental duplicate.</p>}
-                {tags.length > 0 && <p className="text-xs text-neutral-600">Existing entry tags, not inferred facts about your photo. Select only those you know apply.</p>}
-                <div className="flex flex-wrap gap-2">{tags.map(tag => <button key={tag.id} type="button" className={secondary} disabled={selectedTagIds.includes(tag.id)} title={tag.group} onClick={() => toggleSuggestedTag(tag.id)}>{selectedTagIds.includes(tag.id) ? <Check size={14} className="inline" /> : "+"} {tag.name}</button>)}</div>
-              </div>;
+                {tags.length > 0 && <p className="text-xs text-neutral-600">Existing entry classifications for comparison only; these are not inferred facts about your photo.</p>}
+                <div className="flex flex-wrap gap-2">{tags.map(tag => <span key={tag.id} className="rounded-full bg-input-background px-3 py-1 text-xs" title={tag.group}>{tag.name}</span>)}</div>
+              </motion.div>;
             })}
-          </div>
+          </motion.div>
           {current.warnings.map(warning => <p key={warning} role="status" className="text-xs text-neutral-600">{warning}</p>)}
         </div>
+        </motion.div>
       )}
+      </AnimatePresence>
       <div className="border-t border-input-border pt-3 space-y-2">
         <h4 className="text-sm font-medium">Description helper</h4>
-        <p className="text-xs text-neutral-600">Creates a plain draft from your current title and confirmed catalogue tags, without inventing stone details. You can edit it before saving.</p>
-        <button type="button" className={secondary + " flex gap-2 items-center"} disabled={!title.trim() || descriptionLoading} onClick={generateDescription}><RefreshCw size={15} /> {descriptionLoading ? "Preparing…" : draftCurrent ? "Regenerate description" : "Draft description"}</button>
-        {draftCurrent && <div className="space-y-2 rounded-2xl bg-white p-3">
-          <p className="text-sm">{draftCurrent.value}</p>
-          <button type="button" className={primary} onClick={() => onApply({ description: draftCurrent.value })}>{description.trim() ? "Replace description with draft" : "Use this description"}</button>
+        <p className="text-xs text-neutral-600">Drafts a description from the current photo’s measured colour, tonal contrast and visual detail, alongside your confirmed title and tags. Review and edit before saving; it does not identify stone species or invent specifications.</p>
+        <button type="button" className={secondary + " flex gap-2 items-center"} disabled={(!title.trim()&&!source) || descriptionLoading || busy} onClick={()=>void generateDescription()}><RefreshCw size={15} /> {descriptionLoading ? "Preparing…" : draftForSource ? "Regenerate description" : "Draft description"}</button>
+        {(source||title.trim()) && <button type="button" className={secondary} disabled={descriptionLoading||busy} onClick={()=>void generateDescription(true)}>Answer quick questions</button>}
+        {draftForSource && <div className="space-y-2 rounded-2xl bg-white p-3">
+          <p className="text-xs text-neutral-600">{draftForSource.usedPhoto ? "Based on current photo and confirmed details" : "Based on confirmed details only"}</p>
+          {!draftCurrent && <p className="text-xs text-amber-800" role="status">The title or tags changed. Regenerate to update this draft before applying it.</p>}
+          {draftForSource.warning && <p className="text-xs text-amber-800" role="status">{draftForSource.warning}</p>}
+          <p className="text-sm">{draftForSource.value}</p>
+          <button type="button" className={primary} disabled={!draftCurrent} onClick={() => { if (draftCurrent) onApply({ description: draftCurrent.value }); }}>{description.trim() ? "Replace description with draft" : "Use this description"}</button>
         </div>}
       </div>
+      {guide&&guide.source===source&&<PhotoGuideDialog questions={guide.questions} title={title} selectedTagIds={selectedTagIds} groups={guide.groups} visual={guide.visual} onApply={acceptGuide} onSkip={skipGuide}/>}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect,useState,useRef } from "react";
 import { Laptop, Smartphone, Tablet, ShieldCheck, RefreshCw, LogOut } from "lucide-react";
+import {SessionRowsSkeleton} from "@/components/admin/AdminRouteSkeleton";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { clearLocalLogin } from "@/lib/admin/session-client";
 type Row={sessionId:string;email:string;device:string|null;browser:string|null;os:string|null;ip:string|null;city:string|null;region:string|null;country:string|null;loginAt:string;firstSeenAt:string;lastActiveAt:string;endedAt:string|null;endReason:string|null;current:boolean;canEnd:boolean};
@@ -43,7 +44,7 @@ export default function LoginSessions(){
    <p className="text-xs opacity-70">Location is approximate from the network; VPNs can change it. Login time comes from the Auth session. IP/device data reflects the first observed request. Last active includes session checks. Ended device history is retained for 30 days.</p>
    {notice&&<p role="status" className="rounded-2xl border border-badge-border p-3 text-sm">{notice}</p>}
    {error&&<div role="alert" className="p-4 rounded-2xl border border-badge-border">{error} <button className={pill} onClick={()=>void refresh()}>Retry</button></div>}
-   {loading&&!data&&<p role="status">Loading sessions…</p>}
+   {loading&&!data&&<SessionRowsSkeleton/>}
    {!loading&&!error&&!rows.length&&<p>No sessions available.</p>}
    <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
     {rows.map(row=>{

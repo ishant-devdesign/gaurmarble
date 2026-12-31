@@ -1,5 +1,6 @@
 "use client";
 
+import revealStyles from "@/components/ui/skeleton/Skeleton.module.css";
 import { useEffect, useRef, useState } from "react";
 import { MoreVertical, Check, X, Save, Cross, Plus } from "lucide-react";
 import { getTagGroupIcon, TAG_GROUP_ICON_KEYS } from "@/lib/constants/icons";
@@ -483,10 +484,11 @@ export default function TagsClient({
                 </>
               )}
             </div>
-            {groups.map((group) => (
+            {groups.map((group,index) => (
               <div
                 key={group.id}
-                className="relative rounded-3xl p-3 flex flex-col min-h-65 border border-badge-border bg-white"
+                style={{animationDelay:`${Math.min(index,5)*20}ms`}}
+                className={`${revealStyles.reveal} relative rounded-3xl p-3 flex flex-col min-h-65 border border-badge-border bg-white`}
               >
                 {/* Header */}
                 <div className="flex items-center justify-between">

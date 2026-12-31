@@ -128,7 +128,7 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
           const panel=document.querySelector("main > div");
           if(panel){
             const style=getComputedStyle(panel),bounds=aside.getBoundingClientRect();
-            frames.push({y:new DOMMatrixReadOnly(style.transform==="none"?undefined:style.transform).m42,opacity:Number(style.opacity),blur:style.filter,sidebar:[bounds.x,bounds.y,bounds.width,bounds.height],inert:panel.inert,path:location.pathname});
+            frames.push({y:new DOMMatrixReadOnly(style.transform==="none"?undefined:style.transform).m42,opacity:Number(style.opacity),blur:style.filter,sidebar:[bounds.x,bounds.y,bounds.width,bounds.height],inert:panel.inert,path:panel.querySelector("[data-route-skeleton]")?"/admin/"+panel.querySelector("[data-route-skeleton]").getAttribute("data-route-skeleton"):location.pathname});
           }
           if(performance.now()-start<1400)requestAnimationFrame(frame);else resolve({frames,sidebar:[sidebar.x,sidebar.y,sidebar.width,sidebar.height]});
         }

@@ -6,6 +6,8 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 import EditorShell from "@/components/admin/catalogue/EditorShell";
 import PhotoAssistPanel from "@/components/admin/catalogue/PhotoAssistPanel";
+import CatalogueSuccessTransition from "@/components/admin/catalogue/CatalogueSuccessTransition";
+import { catalogueReturnUrl, requireCatalogueMutation } from "@/lib/admin/catalogue-mutations";
 import StepDetails from "@/components/admin/catalogue/StepDetails";
 import StepTags from "@/components/admin/catalogue/StepTags";
 import EntryPreview from "@/components/admin/catalogue/EntryPreview";
@@ -45,8 +47,7 @@ async function createDraft(payload: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error("Draft creation failed");
-  return res.json();
+  return requireCatalogueMutation(res, "create");
 }
 
 async function uploadImage(entryId: string, file: File) {
@@ -58,7 +59,7 @@ async function uploadImage(entryId: string, file: File) {
     method: "POST",
     body: formData,
   });
-  if (!res.ok) throw new Error("Image upload failed");
+  await requireCatalogueMutation(res, "image");
 }
 
 async function updateDetails(payload: {
@@ -72,7 +73,7 @@ async function updateDetails(payload: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error("Update failed");
+  await requireCatalogueMutation(res, "update", payload.entryId);
 }
 
 async function saveTags(payload: { entryId: string; tagIds: string[] }) {
@@ -81,7 +82,7 @@ async function saveTags(payload: { entryId: string; tagIds: string[] }) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error("Failed to save tags");
+  await requireCatalogueMutation(res, "tags");
 }
 
 async function fetchTags() {
@@ -97,9 +98,7 @@ async function publishEntry(entryId: string) {
     body: JSON.stringify({ entryId, reviewedRequiredTags: true }), // gated by confirmed step
   });
 
-  if (!res.ok) {
-    throw new Error("Failed to publish entry");
-  }
+  await requireCatalogueMutation(res, "publish");
 }
 
 /* =========================
@@ -228,7 +227,7 @@ export default function NewEntryPage() {
     savingRef.current=true;setSavingStep2(true);
     try {
       const details={serialNumber:state.serialNumber.trim(),name:state.name.trim(),description:state.description.trim()};
-      await publishDraft(checkpoint.current,details,state.imageFile,state.selectedTagIds,{
+      const publishedId = await publishDraft(checkpoint.current,details,state.imageFile,state.selectedTagIds,{
         create:async details=>(await createDraft(details)).draft.id,
         update:(entryId,details)=>updateDetails({entryId,...details}),
         upload:uploadImage,
@@ -236,7 +235,7 @@ export default function NewEntryPage() {
         publish:publishEntry,
         onDraft:entryId=>setState(previous=>({...previous,entryId,status:"draft"})),
       });
-      setState(previous=>({...previous,status:"published",isDirty:false}));
+      setState(previous=>({...previous,entryId:publishedId,status:"published",isDirty:false}));
       setStep(3);
     }catch{
       showAlert(checkpoint.current.entryId?"Your draft is saved. Retry publishing to finish this same entry.":"Could not create entry. Check the serial number and retry.","error");
@@ -278,7 +277,7 @@ export default function NewEntryPage() {
                 imageUrl={state.imageUrl}
                 serialValid={isSerialValid}
                 serialReadOnly={!!state.entryId}
-                photoAssist={<PhotoAssistPanel photo={state.imageFile} title={state.name} description={state.description} selectedTagIds={state.selectedTagIds} onApply={patch=>setState(previous=>({...previous,name:patch.title??previous.name,description:patch.description??previous.description,selectedTagIds:patch.tagIds?[...new Set([...previous.selectedTagIds,...patch.tagIds])]:previous.selectedTagIds,isDirty:true}))}/>}
+                photoAssist={<PhotoAssistPanel photo={state.imageFile} title={state.name} description={state.description} selectedTagIds={state.selectedTagIds} onApply={patch=>setState(previous=>({...previous,name:patch.title??previous.name,description:patch.description??previous.description,selectedTagIds:[...new Set([...previous.selectedTagIds,...(patch.tagIds??[])])].filter(id=>!patch.removeTagIds?.includes(id)),isDirty:true}))}/>}
                 serialChecking={serialChecking}
                 serialFormatValid={isSerialFormatValid}
                 onChangeSerial={(v) => {setIsSerialValid(false);setSerialChecking(true);setState((p) => ({ ...p, serialNumber: v, isDirty: true }));}}
@@ -366,10 +365,11 @@ export default function NewEntryPage() {
         right={
           step === 3 ? (
             <div className="scrollbar-black flex flex-col items-center justify-between text-white w-full h-full rounded-3xl overflow-auto py-6">
-              <h2 className="text-xl font-thin text-center w-full">
+              <h2 role="status" className="text-xl font-thin text-center w-full">
                 Step 3 of 3 · Entry <span className="text-gray-400">published.</span>
               </h2>
               <div className="flex w-full items-center justify-center h-full min-h-fit p-4">
+                <CatalogueSuccessTransition onComplete={() => router.replace(catalogueReturnUrl(state.entryId))}>
                 <EntryPreview
                   serialNumber={state.serialNumber}
                   name={state.name}
@@ -377,10 +377,11 @@ export default function NewEntryPage() {
                   imageUrl={state.imageUrl}
                   tags={resolvedPreviewTags}
                 />
+                </CatalogueSuccessTransition>
               </div>
 
               <div className="text-black">
-                <CustomButton onClick={() => router.push("/admin/inventory")}>
+                <CustomButton onClick={() => router.replace(catalogueReturnUrl(state.entryId))}>
                   Done
                 </CustomButton>
               </div>

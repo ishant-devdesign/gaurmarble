@@ -70,6 +70,7 @@ export default function Pagination({
         {/* Top row */}
         <div className="flex items-center justify-between">
           <button
+            aria-label="Previous page"
             onClick={() => goTo(page - 1)}
             disabled={page <= 1}
             className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center disabled:opacity-40"
@@ -82,6 +83,7 @@ export default function Pagination({
           </div>
 
           <button
+            aria-label="Next page"
             onClick={() => goTo(page + 1)}
             disabled={page >= totalPages}
             className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center disabled:opacity-40"
@@ -132,6 +134,7 @@ export default function Pagination({
         {/* Right: pagination */}
         <div className="flex items-center gap-4">
           <button
+            aria-label="Previous page"
             onClick={() => goTo(page - 1)}
             disabled={page <= 1}
             className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center disabled:opacity-40"
@@ -148,6 +151,9 @@ export default function Pagination({
               ) : (
                 <button
                   key={p}
+                  aria-label={`Page ${p}`}
+                  aria-current={p===page?"page":undefined}
+                  disabled={p===page}
                   onClick={() => goTo(p)}
                   className={`w-12 h-12 rounded-full flex items-center justify-center ${
                     p === page ? "bg-black text-white" : "hover:bg-gray-100"
@@ -160,6 +166,7 @@ export default function Pagination({
           </div>
 
           <button
+            aria-label="Next page"
             onClick={() => goTo(page + 1)}
             disabled={page >= totalPages}
             className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center disabled:opacity-40"

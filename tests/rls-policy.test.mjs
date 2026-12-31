@@ -49,6 +49,7 @@ test("actual PostgreSQL RLS/grants, storage and inquiry cutover; safe rollback",
     `);
     await db.exec(await sql("01_inquiry_columns.sql"));
     await db.exec(await sql("02_security_cutover.sql"));
+    await db.exec(await sql("08_hide_smtp_password.sql"));
     const q=async text => (await db.query(text)).rows;
     const count=async table => Number((await q(`select count(*) as n from ${table}`))[0].n);
     const identity=async (role,id="",email="") => {
@@ -80,6 +81,8 @@ test("actual PostgreSQL RLS/grants, storage and inquiry cutover; safe rollback",
     assert.equal(await count("public.admin_emails"),1);
     assert.equal(await count("public.contact_messages"),1);
     assert.equal(await count("public.system_settings"),1);
+    assert.equal((await q("select system_email,smtp_host from public.system_settings")).length,1);
+    await assert.rejects(q("select email_app_password from public.system_settings"),/permission denied/i);
     assert.equal(await count("public.entry_tags"),2);
     await q("update public.contact_messages set status='read'");
     await q("update public.system_settings set smtp_host='smtp.example.invalid'");
@@ -88,6 +91,7 @@ test("actual PostgreSQL RLS/grants, storage and inquiry cutover; safe rollback",
     await assert.rejects(q("insert into storage.objects(bucket_id,name) values('catalogue-images','outside/bad.jpg')"),/row-level security/i);
     await assert.rejects(q("truncate public.contact_messages"),/permission denied/i);
     await identity("service_role");
+    assert.equal((await q("select email_app_password from public.system_settings"))[0].email_app_password,"fake-secret");
     await db.query("insert into public.contact_messages(name,email,message,status,request_id,request_hash,quote_items,notification_status) values('fixture','test@example.invalid','quote','new',$1,'hash','[]','pending')",[request]);
     assert.equal(await count("public.contact_messages"),2);
     await assert.rejects(db.query("insert into public.contact_messages(name,email,message,status,request_id) values('fixture','test@example.invalid','duplicate','new',$1)",[request]),/duplicate key/i);

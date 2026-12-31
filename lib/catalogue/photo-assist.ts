@@ -2,7 +2,8 @@
 export type CatalogueTag = { id: string; name: string; group: { name: string } };
 export type TagGroup = { id: string; name: string; tags: { id: string; name: string }[] };
 export type CatalogueReference = { id: string; name: string; serial_number?: string; image_url: string | null; tags: CatalogueTag[] };
-export type PhotoDescriptor = { histogram: number[]; values: number[]; edge: number; contrast: number; lightness: number; color: string };
+export type PhotoDescriptor = { histogram: number[]; values: number[]; edge: number; horizontalEdge: number; verticalEdge: number; contrast: number; lightness: number; color: string };
+export type PhotoSource = File | string;
 export type VisualMatch = { reference: CatalogueReference; score: number };
 export type PhotoAnalysis = { descriptor: PhotoDescriptor; groups: TagGroup[]; matches: VisualMatch[]; total: number; compared: number; warnings: string[] };
 
@@ -55,17 +56,19 @@ export function describePixels(data: Uint8ClampedArray, width: number, height: n
     squares += l*l;
     count++;
   }
-  let edges = 0, edgeCount = 0;
+  let edges = 0, edgeCount = 0, horizontalEdges = 0, horizontalCount = 0, verticalEdges = 0, verticalCount = 0;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
     const i = y * width + x;
-    if (x > 0) { edges += Math.abs(luma[i] - luma[i - 1]); edgeCount++; }
-    if (y > 0) { edges += Math.abs(luma[i] - luma[i - width]); edgeCount++; }
+    if (x > 0) { const change = Math.abs(luma[i] - luma[i - 1]); edges += change; edgeCount++; horizontalEdges += change; horizontalCount++; }
+    if (y > 0) { const change = Math.abs(luma[i] - luma[i - width]); edges += change; edgeCount++; verticalEdges += change; verticalCount++; }
   }
   const dominant = histogram.indexOf(Math.max(...histogram));
   return {
     histogram: histogram.map(n => n / count),
     values: values.map(n => n / count),
     edge: edgeCount ? edges / edgeCount : 0,
+    horizontalEdge: horizontalCount ? horizontalEdges / horizontalCount : 0,
+    verticalEdge: verticalCount ? verticalEdges / verticalCount : 0,
     contrast: Math.sqrt(Math.max(0, squares / count - (sum / count) ** 2)),
     lightness: sum / count,
     color: COLORS[dominant],
@@ -95,6 +98,22 @@ export function approvedReferenceUrl(value: string | null, origin: string): stri
     if (url.origin === origin && /^\/(?:images|catalogue)\/[\w./-]+\.(?:jpe?g|png|webp|avif)$/i.test(url.pathname)) return url.href;
   } catch { /* invalid URL */ }
   return null;
+}
+
+/** Existing entry photos must use the site's exact public catalogue storage bucket. */
+export function approvedStoredPhotoUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.origin === IMAGE_ORIGIN && !url.username && !url.password && !url.search && !url.hash &&
+      url.pathname.startsWith("/storage/v1/object/public/catalogue-images/") &&
+      url.pathname.length > "/storage/v1/object/public/catalogue-images/".length
+      ? url.href : null;
+  } catch { return null; }
+}
+
+export function choosePhotoSource(localPhoto: File | null, existingPhotoUrl?: string | null): PhotoSource | null {
+  return localPhoto ?? approvedStoredPhotoUrl(existingPhotoUrl);
 }
 
 function abortIfNeeded(signal: AbortSignal) { signal.throwIfAborted(); }
@@ -132,6 +151,29 @@ export async function decodePhoto(blob: Blob, signal: AbortSignal): Promise<Phot
   }
 }
 
+async function fetchPhotoBlob(url: string, signal: AbortSignal) {
+  abortIfNeeded(signal);
+  const response = await fetch(url, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+    credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
+  });
+  const size = Number(response.headers.get("content-length"));
+  if (!response.ok || !response.headers.get("content-type")?.startsWith("image/") || size > 5 * 1024 * 1024)
+    throw new Error("Photo could not be read from catalogue storage.");
+  const blob = await response.blob();
+  if (blob.size > 5 * 1024 * 1024) throw new Error("Stored photo exceeds the local analysis limit.");
+  return blob;
+}
+
+/** The freshly selected File is always preferred by the caller. The existing
+ * published image is fetched read-only from the one approved catalogue bucket. */
+export async function describePhotoSource(source: PhotoSource, signal: AbortSignal) {
+  if (typeof source !== "string") return decodePhoto(source, signal);
+  const approved = approvedStoredPhotoUrl(source);
+  if (!approved) throw new Error("This stored image is not from approved catalogue storage. Choose a local stone photo instead.");
+  return decodePhoto(await fetchPhotoBlob(approved, signal), signal);
+}
+
 export function groupKind(groupName: string): "color" | "material" | "pattern" | "finish" | null {
   const name = groupName.trim().toLowerCase();
   if (/colou?r|shade|tone/.test(name)) return "color";
@@ -155,9 +197,54 @@ export function candidateTags(reference: CatalogueReference, groups: TagGroup[])
   );
 }
 
+export type VisualTagSuggestion = { id: string; name: string; group: string; reason: string };
+/** Suggestions are derived only from actual pixels plus existing taxonomy.
+ * Candidate reference materials are never copied into this list. */
+export function suggestVisualTags(descriptor: PhotoDescriptor, groups: TagGroup[]): VisualTagSuggestion[] {
+  const ids = new Set(colorTagIds(descriptor, groups));
+  const suggestions: VisualTagSuggestion[] = [];
+  const appearance = visualAppearance(descriptor);
+  for (const group of groups) {
+    const kind = groupKind(group.name);
+    for (const tag of group.tags) {
+      if (ids.has(tag.id) && kind === "color") {
+        suggestions.push({ ...tag, group: group.name, reason: "Estimated dominant colour from this photo" });
+      } else if (kind === "pattern") {
+        const label = tag.name.trim().toLowerCase();
+        const linear = appearance.pattern.includes("linear pattern") && /^(linear|linear pattern|striped|stripe|stripes|directional)$/.test(label);
+        const even = descriptor.edge < .025 && descriptor.contrast < .065 && /^(uniform|solid|plain|even pattern)$/.test(label);
+        if (linear || even) suggestions.push({ ...tag, group: group.name, reason: linear ? "Mainly directional tonal transitions in this photo" : "Relatively even colour and lightness in this photo" });
+      }
+    }
+  }
+  return [...new Map(suggestions.map(suggestion => [suggestion.id, suggestion])).values()];
+}
+
 export function suggestedTitle(descriptor: PhotoDescriptor) { return descriptor.color + " stone"; }
 
-export function descriptionVariant(title: string, selectedIds: string[], groups: TagGroup[], variant: number) {
+/** Convert measured pixel signals into cautious, visibly grounded editorial language. */
+export function visualAppearance(descriptor: PhotoDescriptor) {
+  const ordered = COLORS.map((color, i) => ({ color, share: descriptor.histogram[i] })).sort((a,b) => b.share-a.share);
+  const first = ordered[0], second = ordered[1];
+  const color = second && second.share >= 0.21
+    ? `${first.color.toLowerCase()} and ${second.color.toLowerCase()} tones`
+    : `${first.color.toLowerCase()} tones`;
+  const contrast = descriptor.contrast < .065 ? "relatively even colour and lightness"
+    : descriptor.contrast < .18 ? "gentle tonal variation" : "pronounced light-and-dark contrast";
+  const texture = descriptor.edge < .025 ? "a visually quiet surface"
+    : descriptor.edge < .075 ? "subtle surface detail" : "distinct tonal texture";
+  // Directionality is an appearance measurement, not a claim about real veins.
+  const strong = Math.max(descriptor.horizontalEdge, descriptor.verticalEdge);
+  const weak = Math.min(descriptor.horizontalEdge, descriptor.verticalEdge);
+  const pattern = strong > .045 && strong > weak * 2.2
+    ? "The visible tonal transitions follow a mainly linear pattern."
+    : descriptor.edge > .075 && descriptor.contrast > .12
+      ? "The photographed surface shows varied, contrasting detail."
+      : "";
+  return { color, contrast, texture, pattern };
+}
+
+export function descriptionVariant(title: string, selectedIds: string[], groups: TagGroup[], variant: number, visual?: PhotoDescriptor) {
   const confirmedTitle = title.trim();
   if (!confirmedTitle) return "";
   const selected = new Set(selectedIds);
@@ -165,13 +252,18 @@ export function descriptionVariant(title: string, selectedIds: string[], groups:
     const names = g.tags.filter(t => selected.has(t.id)).map(t => t.name.trim()).filter(Boolean);
     return names.length ? [g.name.trim() + ": " + names.join(", ")] : [];
   });
-  const texts = [
+  const appearance = visual ? visualAppearance(visual) : null;
+  const texts = appearance ? [
+    `The photograph of ${confirmedTitle} reveals ${appearance.color}, with ${appearance.contrast} and ${appearance.texture}.`,
+    `${confirmedTitle} is shown in ${appearance.color}. The image combines ${appearance.contrast} with ${appearance.texture}.`,
+    `A closer look at ${confirmedTitle} brings out ${appearance.color}, ${appearance.contrast} and ${appearance.texture} in the photographed surface.`,
+  ] : [
     `${confirmedTitle} is featured in the Gaur Marble & Granite stone catalogue.`,
     `Discover ${confirmedTitle} in our stone collection.`,
     `Explore the catalogue entry for ${confirmedTitle}.`,
   ];
   const index = ((variant % texts.length) + texts.length) % texts.length;
-  return texts[index] + (attributes.length ? " Catalogue attributes: " + attributes.join("; ") + "." : "");
+  return texts[index] + (appearance?.pattern ? " " + appearance.pattern : "") + (attributes.length ? " Catalogue attributes: " + attributes.join("; ") + "." : "");
 }
 
 function validGroups(value: unknown): TagGroup[] {
@@ -187,9 +279,9 @@ export async function loadAssistTags(signal: AbortSignal): Promise<TagGroup[]> {
   return validGroups((await response.json()).groups);
 }
 
-export async function analysePhoto(photo: File, signal: AbortSignal): Promise<PhotoAnalysis> {
-  // The only new image bytes are decoded from this File in memory. Never POST/upload.
-  const descriptor = await decodePhoto(photo, signal);
+export async function analysePhoto(source: PhotoSource, signal: AbortSignal, excludeEntryId?: string, originalImageUrl?: string | null): Promise<PhotoAnalysis> {
+  // Fresh files are decoded in memory; stored images use a read-only approved GET. Never POST/upload.
+  const descriptor = await describePhotoSource(source, signal);
   const warnings: string[] = [];
   let groups: TagGroup[] = [], references: CatalogueReference[] = [], total = 0;
   const requests = await Promise.allSettled([
@@ -206,6 +298,12 @@ export async function analysePhoto(photo: File, signal: AbortSignal): Promise<Ph
     const payload = requests[1].value;
     references = (Array.isArray(payload.entries) ? payload.entries : []).filter((entry: CatalogueReference) => entry && typeof entry.id === "string" && typeof entry.name === "string" && Array.isArray(entry.tags)).slice(0,MAX_REFERENCES);
     total = Number.isSafeInteger(payload.total) ? payload.total : references.length;
+    const selfUrl = approvedStoredPhotoUrl(originalImageUrl ?? (typeof source === "string" ? source : null));
+    if (excludeEntryId || selfUrl) {
+      const before = references.length;
+      references = references.filter(reference => (!excludeEntryId || reference.id !== excludeEntryId) && (!selfUrl || approvedStoredPhotoUrl(reference.image_url) !== selfUrl));
+      total = Math.max(0, total - (before - references.length));
+    }
   } else warnings.push("The catalogue is unavailable; only the local colour estimate is shown.");
   const matches: VisualMatch[] = [];
   let compared = 0;
@@ -218,12 +316,7 @@ export async function analysePhoto(photo: File, signal: AbortSignal): Promise<Ph
       const url = approvedReferenceUrl(reference.image_url, window.location.origin);
       if (!url) continue;
       try {
-        const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]), credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
-        if (!response.ok || !response.headers.get("content-type")?.startsWith("image/")) continue;
-        const size = Number(response.headers.get("content-length"));
-        if (size > 5 * 1024 * 1024) continue;
-        const blob = await response.blob();
-        if (blob.size > 5 * 1024 * 1024) continue;
+        const blob = await fetchPhotoBlob(url, signal);
         const referenceDescriptor = await decodePhoto(blob, signal);
         compared++;
         const score = visualSimilarity(descriptor, referenceDescriptor);
@@ -236,4 +329,74 @@ export async function analysePhoto(photo: File, signal: AbortSignal): Promise<Ph
   if (references.length > compared) warnings.push(`${compared} of ${references.length} reference images were readable; unavailable ones were skipped.`);
   matches.sort((a,b) => b.score - a.score);
   return { descriptor, groups, matches: matches.slice(0,3), total, compared, warnings };
+}
+
+
+export type GuideQuestion = {
+  id: string; label: string; detail: string; kind: "name" | "tag"; groupName?: string;
+  choices: { id: string; label: string }[]; placeholder: string;
+};
+export type GuideAnswer = { mode: "tag"; id: string } | { mode: "other"; text: string } | { mode: "skip" };
+export type GuidedDraft = { title: string; description: string; tagIds: string[] };
+
+const clean = (value: string, max: number) => value.trim().replace(/\s+/g," ").slice(0,max);
+
+export function buildPhotoGuideQuestions(title: string, selectedTagIds: string[], groups: TagGroup[], visual?: PhotoDescriptor): GuideQuestion[] {
+  const questions: GuideQuestion[] = [];
+  const generic = !title.trim() || (visual && title.trim().toLowerCase() === suggestedTitle(visual).toLowerCase()) ||
+    /^(black|white|gray|grey|beige|brown|red|yellow|green|blue|purple) stone$/i.test(title.trim());
+  if (generic) questions.push({
+    id:"trade-name", label:"Do you know this stone’s actual trade name?", detail:"Use a verified name if known. Otherwise keep a simple visual title; resemblance alone cannot establish identity.",
+    kind:"name", choices:[], placeholder:"Known stone or trade name",
+  });
+  const selected = new Set(selectedTagIds);
+  const relevant = [
+    { kind:"material", label:"What type of stone is this?", detail:"Choose the actual known stone type, not one guessed from its appearance." },
+    { kind:"color", label:"Which colour best describes this stone?", detail:"Confirm the catalogue colour from the real stone or its known specifications." },
+    { kind:"finish", label:"What is the confirmed finish?", detail:"Only answer if you know the actual finish. A photo cannot reliably tell us." },
+    { kind:"thickness", label:"Do you know the stone’s thickness?", detail:"Use the actual measurement if verified, or skip and enter it during classification." },
+  ];
+  for (const question of relevant) {
+    if (questions.length >= 4) break;
+    const group = groups.find(g => question.kind === "thickness" ? /thickness/i.test(g.name) : groupKind(g.name) === question.kind);
+    if (!group || group.tags.some(tag => selected.has(tag.id))) continue;
+    questions.push({ id:group.id, label:question.label, detail:question.detail, kind:"tag", groupName:group.name,
+      choices:group.tags.map(tag=>({id:tag.id,label:tag.name})),placeholder:`Other verified ${group.name.toLowerCase()}` });
+  }
+  return questions;
+}
+
+export function buildGuidedDraft(input: {
+  title: string; selectedTagIds: string[]; groups: TagGroup[]; visual?: PhotoDescriptor;
+  questions: GuideQuestion[]; answers: Record<string,GuideAnswer>; note?: string; variant?: number;
+}): GuidedDraft {
+  let title = clean(input.title,120);
+  const selected = new Set(input.selectedTagIds);
+  const added = new Set<string>();
+  const userDetails: string[] = [];
+  for (const question of input.questions) {
+    const answer = input.answers[question.id];
+    if (!answer || answer.mode === "skip") continue;
+    if (question.kind === "name" && answer.mode === "other") {
+      const value=clean(answer.text,120);
+      if (value) title=value;
+    } else if (answer.mode === "tag") {
+      const group=input.groups.find(group=>group.id===question.id);
+      if (group?.tags.some(tag=>tag.id===answer.id) && question.choices.some(choice=>choice.id===answer.id)) {
+        if (!selected.has(answer.id)) added.add(answer.id);
+        selected.add(answer.id);
+        if (/thickness/i.test(group.name)) { const known=group.tags.find(tag=>tag.id===answer.id); if(known)userDetails.push(`${group.name}: ${known.name}`); }
+      }
+    } else if (answer.mode === "other" && question.groupName) {
+      const detail=clean(answer.text,180);
+      if(detail)userDetails.push(`${question.groupName}: ${detail}`);
+    }
+  }
+  if (!title && input.visual) title=suggestedTitle(input.visual);
+  if (!title) return {title:"",description:"",tagIds:[...added]};
+  let description=descriptionVariant(title,[...selected],input.groups,input.variant??0,input.visual);
+  if (userDetails.length) description += " Additional confirmed details: " + userDetails.join("; ") + ".";
+  const note=clean(input.note??"",400);
+  if(note) description += " " + note;
+  return {title,description,tagIds:[...added]};
 }
