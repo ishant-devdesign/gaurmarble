@@ -37,6 +37,31 @@ test("public catalogue HTML and canonical published stone detail work without Ja
   const gone=await fetch(origin+"/catalogue/stone/"+draft);assert.equal(gone.status,404);assert.doesNotMatch(await gone.text(),/Fixture White Marble/);
   const malformed=await fetch(origin+"/catalogue/stone/not-an-id");assert.equal(malformed.status,404);
   const search=await fetch(origin+"/catalogue?q=marble");const searchHtml=await search.text();assert.match(searchHtml,/name="robots" content="noindex, follow"/);
+  assert.match(page,new RegExp('href="/catalogue\?stone='+id+'"'));
+  if(process.env.GAUR_PLAYWRIGHT_MODULE){
+    const {chromium}=await import(process.env.GAUR_PLAYWRIGHT_MODULE);
+    const browser=await chromium.launch({executablePath:process.env.GAUR_CHROMIUM_PATH||"/tmp/chromium",headless:true,args:["--no-sandbox","--disable-background-networking"]});
+    try{
+      const ctx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});
+      await ctx.route("**/*",r=>{
+        const u=new URL(r.request().url());
+        if(u.origin!==origin)return r.abort();
+        if(u.pathname==="/api/tags/list")return r.fulfill({status:200,contentType:"application/json",body:'{"groups":[]}'});
+        if(u.pathname==="/api/catalogue/list")return r.fulfill({status:200,contentType:"application/json",body:'{"entries":[],"total":0}'});
+        return r.continue();
+      });
+      const p=await ctx.newPage();await p.goto(origin+"/catalogue/stone/"+id);
+      const consent=p.getByRole("button",{name:"Necessary only"});await consent.waitFor({timeout:10000});await consent.click();
+      await p.getByRole("link",{name:"Shortlist and inquire"}).click();
+      const drawer=p.getByRole("dialog",{name:/Stone shortlist/});await drawer.waitFor();
+      await drawer.getByText("Fixture White Marble",{exact:true}).waitFor();
+      assert.equal(await drawer.getByText("Fixture White Marble",{exact:true}).count(),1);
+      await p.waitForFunction(()=>!new URL(location.href).searchParams.has("stone"));
+      await drawer.getByRole("button",{name:"Close shortlist"}).click();await drawer.waitFor({state:"hidden"});
+      await p.reload();await p.getByRole("button",{name:"Open stone shortlist, 1 selected"}).waitFor();
+      await ctx.close();
+    }finally{await browser.close();}
+  }
   assert.ok(calls.every(([method,,status])=>method==="GET"&&status==="eq.published"));
  }catch(error){throw Error(error.message+"\n"+logs);}
  finally{app.kill("SIGTERM");await new Promise(resolve=>fixture.close(resolve));}
