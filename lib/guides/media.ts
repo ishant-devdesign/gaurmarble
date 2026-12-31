@@ -8,7 +8,8 @@ const formats = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp"
 type Mime = keyof typeof formats;
 
 export class GuideMediaError extends Error {
-  constructor(public status: 400 | 403 | 413 | 415 | 422, message: string) { super(message); }
+  readonly status: 400 | 403 | 413 | 415 | 422;
+  constructor(status: 400 | 403 | 413 | 415 | 422, message: string) { super(message); this.status=status; }
 }
 
 export function assertGuideMediaRequest(request: Request): Mime {
