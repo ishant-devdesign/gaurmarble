@@ -37,7 +37,9 @@ export async function GET(req: Request) {
         status,
         deleted_at,
         quote_items,
-        notification_status
+        notification_status,
+        notification_message_id,
+        notification_mailbox_provider
       `
       )
       // stable ordering
@@ -111,6 +113,8 @@ export async function GET(req: Request) {
         deleted_at: e.deleted_at,
         quote_items: e.quote_items,
         notification_status: e.notification_status,
+        notification_message_id: e.notification_message_id,
+        notification_mailbox_provider: e.notification_mailbox_provider,
       })),
       hasMore,
       unreadCount: (count ?? 0) as number,

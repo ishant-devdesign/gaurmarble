@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import nodemailer from "nodemailer";
 import { createServiceClient } from "@/lib/supabase/service";
 import { renderTemplate } from "@/lib/email/templates";
+import { inquirySubject, sendInquiryNotifications, type NotificationReference } from "@/lib/email/notification-thread";
 import { escapeHtml, quoteText, validateInquiry, ValidationError, type QuoteItem } from "@/lib/inquiry/validation";
 
 export async function POST(req: Request) {
@@ -56,6 +57,7 @@ export async function POST(req: Request) {
 
     // Inbox storage is the source of truth. An email-provider failure must not make customers resubmit.
     let notificationStatus = "failed";
+    let notificationReference: NotificationReference | null = null;
     try {
       const { data: settings, error: settingsError } = await supabase.from("system_settings")
         .select("*")
@@ -71,18 +73,34 @@ export async function POST(req: Request) {
       const siteUrl = settings.site_url || "https://gaurmarble.com";
       const fromName = settings.from_name || "Gaur Marble & Granite";
       const template = { name, email, phone, messageHtml, siteUrl, logo: settings.logo_url || `${siteUrl}/favicon.svg`, fromName, fromEmail: settings.system_email };
-      const adminHtml = await renderTemplate("contact-admin", template);
-      await transporter.sendMail({ from: { name: fromName, address: settings.system_email }, to: settings.system_email, replyTo: email, subject: quoteItems.length ? "New stone quote inquiry" : "New contact inquiry", html: adminHtml, text });
-      notificationStatus = "admin_sent";
-      const userHtml = await renderTemplate("contact-user", template);
-      await transporter.sendMail({ from: { name: fromName, address: settings.system_email }, to: email, replyTo: settings.reply_to || settings.system_email, subject: "We received your inquiry", html: userHtml, text: `We received your inquiry.\n\n${text}` });
-      notificationStatus = "sent";
+      const result = await sendInquiryNotifications({
+        adminRecipient: settings.system_email,
+        customerRecipient: email,
+        smtpHost: settings.smtp_host,
+        sendAdmin: async () => {
+          const adminHtml = await renderTemplate("contact-admin", template);
+          return transporter.sendMail({ from: { name: fromName, address: settings.system_email }, to: settings.system_email, replyTo: email, subject: inquirySubject(quoteItems.length, false), html: adminHtml, text });
+        },
+        persistAdmin: async (reference) => {
+          const { error } = await supabase.from("contact_messages").update({
+            notification_status: "admin_sent", ...reference,
+          }).eq("request_id", requestId);
+          if (error) throw error;
+        },
+        sendCustomer: async () => {
+          const userHtml = await renderTemplate("contact-user", template);
+          return transporter.sendMail({ from: { name: fromName, address: settings.system_email }, to: email, replyTo: settings.reply_to || settings.system_email, subject: "We received your inquiry", html: userHtml, text: `We received your inquiry.\n\n${text}` });
+        },
+        warn: () => console.warn("Inquiry stored; notification delivery or reference recording incomplete"),
+      });
+      notificationStatus = result.notification_status;
+      notificationReference = result.reference;
     } catch {
       // Avoid logging credentials, personal data or raw SMTP/provider errors.
       console.warn("Inquiry stored; notification delivery incomplete");
     }
     try {
-      const { error: statusError } = await supabase.from("contact_messages").update({ notification_status: notificationStatus }).eq("request_id", requestId);
+      const { error: statusError } = await supabase.from("contact_messages").update({ notification_status: notificationStatus, ...(notificationReference ?? {}) }).eq("request_id", requestId);
       if (statusError) console.warn("Inquiry stored; notification state update failed");
     } catch { console.warn("Inquiry stored; notification state update unavailable"); }
     return NextResponse.json({ success: true });

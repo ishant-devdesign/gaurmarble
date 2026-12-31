@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { validateMessageIds, type InboxAction } from "./inbox";
-const columns="id,name,email,phone,message,created_at,status,deleted_at,quote_items,notification_status";
+const columns="id,name,email,phone,message,created_at,status,deleted_at,quote_items,notification_status,notification_message_id,notification_mailbox_provider";
 export async function mutateMessages(req: Request, action: InboxAction) {
   try {
     await requireAdmin();

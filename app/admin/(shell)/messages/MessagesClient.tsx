@@ -4,6 +4,7 @@ import { Archive, ArchiveRestore, Inbox, Mail, MailOpen, RefreshCw, Search, Tras
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { useAlert } from "@/components/ui/AlertProvider";
 import { MessageRowSkeleton } from "@/components/admin/messages/MessageRowSkeleton";
+import NotificationMailActions from "@/components/admin/messages/NotificationMailActions";
 import { createSupabaseClient } from "@/lib/supabase/client";
 import { actionLabel, eligible, inboxViews, matchesView, mergeRows, type InboxAction, type InboxView } from "@/lib/admin/inbox";
 import type { QuoteItem } from "@/lib/inquiry/validation";
@@ -12,6 +13,7 @@ type Message = {
   id: string; name: string; email: string; phone?: string | null; message: string;
   status: string; created_at: string; deleted_at?: string | null;
   quote_items?: QuoteItem[] | null; notification_status?: string | null;
+  notification_message_id?: string | null; notification_mailbox_provider?: string | null;
 };
 const PAGE_SIZE=20;
 const pill="rounded-full border border-badge-border px-3 py-2 text-sm font-medium transition-colors motion-reduce:transition-none hover:bg-input-background disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
@@ -203,10 +205,11 @@ export default function MessagesClient() {
         {detail?<><header className="flex justify-between items-center border-b border-badge-border p-4"><span className="text-sm font-medium">Inquiry details</span><button ref={detailClose} aria-label="Close inquiry" onClick={closeDetail} className={pill}><X size={18}/></button></header>
           <div className="overflow-y-auto flex-1 p-4 md:p-6 space-y-5">
             <div><h2 className="text-3xl md:text-4xl font-light break-words">{detail.name}</h2><time className="text-sm opacity-70" dateTime={detail.created_at}>{new Date(detail.created_at).toLocaleString()}</time></div>
-            <div className="flex flex-wrap gap-2"><a className={`${pill} flex gap-2 items-center break-all`} href={`mailto:${detail.email}`}><Mail size={16}/>{detail.email}</a>{detail.phone&&<a className={`${pill} flex gap-2 items-center`} href={`tel:${detail.phone}`}><Phone size={16}/>{detail.phone}</a>}</div>
+            <div className="flex flex-wrap gap-2"><span className={`${pill} flex gap-2 items-center break-all select-all`}><Mail size={16}/>{detail.email}</span>{detail.phone&&<a className={`${pill} flex gap-2 items-center`} href={`tel:${detail.phone}`}><Phone size={16}/>{detail.phone}</a>}</div>
             <div className="flex flex-wrap gap-2">{actions[detail.deleted_at?"bin":detail.status==="archived"?"archived":"inbox"].filter(action=>eligible(detail,action)).map(action=><button key={action} disabled={busy} className={`${pill} ${action.includes("delete")?"text-rose-600":""}`} onClick={()=>request(action,[detail])}>{actionLabel(action)}</button>)}</div>
             {!!detail.quote_items?.length&&<section className="space-y-2"><h3 className="text-xl font-medium">Quote request · {detail.quote_items.length} stones</h3>{detail.quote_items.map(item=><div key={item.id} className="rounded-2xl border border-badge-border bg-input-background p-4 break-words"><p className="font-medium">{item.name} <span className="opacity-70">#{item.serial_number}</span></p>{item.quantity&&<p className="text-sm">Quantity / size: {item.quantity}</p>}{item.notes&&<p className="text-sm">Notes: {item.notes}</p>}</div>)}</section>}
             {detail.notification_status&&<p className="text-sm rounded-2xl bg-input-background p-3">Email notification: {detail.notification_status==="sent"?"Sent":detail.notification_status==="admin_sent"?"Team notified; customer confirmation incomplete":detail.notification_status==="failed"?"Delivery failed; inquiry safely saved":"Pending"}</p>}
+            <NotificationMailActions key={detail.id} email={detail.email} name={detail.name} quoteCount={detail.quote_items?.length??0} status={detail.notification_status} messageId={detail.notification_message_id} provider={detail.notification_mailbox_provider} />
             <section className="border-t border-badge-border pt-4"><h3 className="text-lg font-medium mb-2">Message / project notes</h3><p className="whitespace-pre-wrap break-words">{detail.message||"No additional notes."}</p></section>
           </div></>:<div className="flex flex-1 flex-col items-center justify-center gap-6 text-center p-8"><img src="/no-detail.svg" alt="" className="max-h-40"/><p className="text-2xl font-light">{rows.length?"Select an inquiry to view its details":"No inquiry selected"}</p><p className="text-sm opacity-70">Messages, stone requests and customer contact details appear here.</p></div>}
       </div>
