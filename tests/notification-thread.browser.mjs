@@ -87,7 +87,7 @@ test("authenticated browser inbox: accepted Gmail reference, legacy/Zoho fallbac
   // The fixture mailbox is deliberately not the authorized production mailbox.
   // The protected route must redirect to exact Gmail search WITHOUT accessing IMAP.
   const directUrl="http://127.0.0.1:54322/api/admin/messages/gmail-thread?id="+id;
-  assert.equal((await fetch(directUrl,{redirect:"manual"})).status,503);
+  assert.equal((await fetch(directUrl,{redirect:"manual"})).status,401);
   const cross=await fetch(directUrl,{headers:{cookie,"sec-fetch-site":"cross-site"},redirect:"manual"});assert.equal(cross.status,403);
   const reply=await fetch(directUrl,{headers:{cookie,"sec-fetch-site":"same-origin"},redirect:"manual"});
   assert.equal(reply.status,303);assert.equal(reply.headers.get("location"),await gmail.getAttribute("href"));

@@ -1,5 +1,5 @@
 import {NextResponse} from "next/server";
-import { getVerifiedAdminContext } from "@/lib/supabase/auth";
+import { AdminAuthError,getVerifiedAdminContext } from "@/lib/supabase/auth";
 import { uuidPattern } from "@/lib/admin/inventory";
 import { normalizeMessageId,notificationThreadLink } from "@/lib/email/notification-thread";
 import { resolveGmailThread } from "@/lib/email/gmail-thread";
@@ -32,5 +32,5 @@ export async function GET(request:Request){
   const now=Math.floor(Date.now()/60000);if(now!==minute){minute=now;requests=0;}if(++requests>12)return redirect(fallback);
   const live=await resolveGmailThread(mailbox,settings.email_app_password,messageId);
   return redirect(live??fallback);
- }catch{return fail(503,"Reply lookup unavailable. Use Search for notification in Gmail from the inquiry.");}
+ }catch(error){if(error instanceof AdminAuthError)return fail(error.status,"Sign in to the admin panel first.");return fail(503,"Reply lookup unavailable. Use Search for notification in Gmail from the inquiry.");}
 }
