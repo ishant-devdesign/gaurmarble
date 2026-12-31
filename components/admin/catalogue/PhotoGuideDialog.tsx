@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ChevronLeft, ChevronRight, X, Check, ScanEye } from "lucide-react";
-import { buildGuidedDraft, type GuideAnswer, type GuideQuestion, type GuidedDraft, type PhotoDescriptor, type TagGroup } from "@/lib/catalogue/photo-assist";
+import { buildGuidedDraft, materialConflict, type GuideAnswer, type GuideQuestion, type GuidedDraft, type PhotoDescriptor, type TagGroup } from "@/lib/catalogue/photo-assist";
 
 type Props={
   questions:GuideQuestion[]; title:string; selectedTagIds:string[]; groups:TagGroup[]; visual?:PhotoDescriptor;
@@ -23,6 +23,7 @@ export default function PhotoGuideDialog({questions,title,selectedTagIds,groups,
   const [variant,setVariant]=useState(0);
   const review=index===questions.length;
   const question=questions[index];
+  const conflicted=!!draft&&materialConflict(draft.title,[...new Set([...selectedTagIds,...draft.tagIds])].filter(id=>!draft.removeTagIds?.includes(id)),groups);
   const answer=question?answers[question.id]:undefined;
   const setAnswer=(newAnswer:GuideAnswer)=>{if(question)setAnswers(old=>({...old,[question.id]:newAnswer}));};
   const generate=(n:number)=>buildGuidedDraft({title,selectedTagIds,groups,visual,questions,answers,note,variant:n});
@@ -77,11 +78,13 @@ export default function PhotoGuideDialog({questions,title,selectedTagIds,groups,
           <p className="text-sm text-neutral-600">The draft uses measured appearance and your answers. Other/free-text answers remain description details, never new database tags.</p>
           <label className="block text-sm">Title<input aria-label="Draft title" value={draft.title} maxLength={120} onChange={event=>setDraft(old=>old?{...old,title:event.target.value}:old)} className="mt-1 block w-full rounded-2xl border border-input-border p-3 bg-input-background"/></label>
           <label className="block text-sm">Description<textarea aria-label="Draft description" value={draft.description} onChange={event=>setDraft(old=>old?{...old,description:event.target.value}:old)} className="mt-1 block w-full rounded-2xl border border-input-border p-3 bg-input-background" rows={4}/></label>
+          {conflicted&&<p role="alert" className="text-sm text-amber-800">The title and stone type disagree. Go back to confirm the correct type, or return to manual editing to correct the classification.</p>}
+          {!!draft.removeTagIds?.length&&<p className="text-xs text-neutral-600">The previous stone-type tag will be replaced when you apply these answers.</p>}
           {draft.tagIds.length>0&&<div><p className="text-xs text-neutral-600 mb-1">Existing tags selected from your confirmed answers</p><div className="flex flex-wrap gap-1">{groups.flatMap(group=>group.tags).filter(tag=>draft.tagIds.includes(tag.id)).map(tag=><span key={tag.id} className="rounded-full bg-input-background px-3 py-1 text-sm">{tag.name}</span>)}</div></div>}
           <div className="flex flex-wrap gap-2">
             <button type="button" className={neutral} onClick={back}>Back</button>
-            <button type="button" className={neutral} onClick={()=>{const nextVariant=variant+1;setVariant(nextVariant);setDraft(generate(nextVariant));}}>Regenerate draft</button>
-            <button type="button" className={action+" flex items-center gap-2"} disabled={!draft.title.trim()||!draft.description.trim()} onClick={()=>onApply({...draft,title:draft.title.trim(),description:draft.description.trim()})}><Check size={16}/> Apply reviewed answers</button>
+            <button type="button" className={neutral} onClick={()=>{const nextVariant=variant+1;setVariant(nextVariant);setDraft(old=>old?buildGuidedDraft({title:old.title,selectedTagIds,groups,visual,questions,answers,note,variant:nextVariant}):generate(nextVariant));}}>Regenerate draft</button>
+            <button type="button" className={action+" flex items-center gap-2"} disabled={conflicted||!draft.title.trim()||!draft.description.trim()} onClick={()=>onApply({...draft,title:draft.title.trim(),description:draft.description.trim()})}><Check size={16}/> Apply reviewed answers</button>
           </div>
           <p className="text-xs text-neutral-600">You must still review required classifications in the normal publishing step.</p>
           <button type="button" className="text-sm underline" onClick={onSkip}>Keep manual editing</button>

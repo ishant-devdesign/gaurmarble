@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ScanEye, RefreshCw, Info, Plus, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import StyledCheckbox from "@/components/ui/StyledCheckbox";
 import PhotoGuideDialog from "./PhotoGuideDialog";
 import {
   analysePhoto, approvedReferenceUrl, choosePhotoSource, candidateTags, describePhotoSource, descriptionVariant, loadAssistTags, visualAppearance,
-  suggestedTitle, suggestVisualTags, buildPhotoGuideQuestions, type GuideQuestion, type GuidedDraft, type PhotoAnalysis, type PhotoSource, type PhotoDescriptor, type TagGroup,
+  suggestedTitle, suggestVisualTags, materialConflict, buildPhotoGuideQuestions, type GuideQuestion, type GuidedDraft, type PhotoAnalysis, type PhotoSource, type PhotoDescriptor, type TagGroup,
 } from "@/lib/catalogue/photo-assist";
 
 export type PhotoAssistPatch = { title?: string; description?: string; tagIds?: string[]; removeTagIds?: string[] };
@@ -51,8 +52,8 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
   const draftCurrent = draftForSource?.title === title && draftForSource.tags === tagSignature ? draftForSource : null;
 
   function promptGuide(known:TagGroup[],visual:PhotoDescriptor|undefined, fromDescription:boolean, force=false) {
-    if (!force && lastGuidedSource.current===source) return false;
-    const questions=buildPhotoGuideQuestions(title,selectedTagIds,known,visual);
+    if (!force && lastGuidedSource.current===source && !materialConflict(title,selectedTagIds,known)) return false;
+    const questions=buildPhotoGuideQuestions(title,selectedTagIds,known,visual,force);
     if (!questions.length) return false;
     lastGuidedSource.current=source;
     setGuide({source,questions,groups:known,visual,fromDescription});
@@ -121,7 +122,7 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
 
   function acceptGuide(draft:GuidedDraft){
     if(guide?.source!==source)return;
-    onApply({title:draft.title,description:draft.description,tagIds:draft.tagIds});
+    onApply({title:draft.title,description:draft.description,tagIds:draft.tagIds,removeTagIds:draft.removeTagIds});
     setGuide(null);
   }
   function skipGuide(){
@@ -186,7 +187,7 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
               const included = !excludedSuggestionIds.has(tag.id);
               return <div key={tag.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-input-border pt-2">
                 <label className="flex items-start gap-2 min-w-0 flex-1 text-sm">
-                  <input type="checkbox" checked={included} disabled={selected} onChange={()=>setExcludedSuggestionIds(previous=>{const next=new Set(previous);if(next.has(tag.id))next.delete(tag.id);else next.add(tag.id);return next;})} className="mt-0.5 accent-black shrink-0" aria-label={`Include ${tag.name} in suggested tags`} />
+                  <StyledCheckbox checked={included} disabled={selected} onChange={()=>setExcludedSuggestionIds(previous=>{const next=new Set(previous);if(next.has(tag.id))next.delete(tag.id);else next.add(tag.id);return next;})} aria-label={`Include ${tag.name} in suggested tags`} />
                   <span><span className="font-medium">{tag.name}</span> <span className="text-xs text-neutral-500">· {tag.group}</span><span className="block text-xs text-neutral-600">{tag.reason}</span></span>
                 </label>
                 <button type="button" className={secondary+" min-w-24 flex justify-center items-center gap-1"} disabled={!selected&&!included} aria-label={selected?`Remove suggested tag ${tag.name}`:`Apply suggested tag ${tag.name}`} onClick={()=>toggleSuggestedTag(tag.id)}>{selected?<><X size={14}/> Remove</>:<><Plus size={14}/> Apply</>}</button>
@@ -227,6 +228,7 @@ export default function PhotoAssistPanel({ photo, existingPhotoUrl, entryId, tit
       </AnimatePresence>
       <div className="border-t border-input-border pt-3 space-y-2">
         <h4 className="text-sm font-medium">Description helper</h4>
+        {materialConflict(title,selectedTagIds,groups)&&<p role="status" className="text-sm text-amber-800">The stone name and selected type disagree. Confirm or change the stone type before applying a description.</p>}
         <p className="text-xs text-neutral-600">Writes a customer-facing description from the stone’s visible appearance and confirmed title and tags. Review and edit before saving; it does not invent specifications.</p>
         <button type="button" className={secondary + " flex gap-2 items-center"} disabled={(!title.trim()&&!source) || descriptionLoading || busy} onClick={()=>void generateDescription()}><RefreshCw size={15} /> {descriptionLoading ? "Preparing…" : draftForSource ? "Regenerate description" : "Draft description"}</button>
         {(source||title.trim()) && <button type="button" className={secondary} disabled={descriptionLoading||busy} onClick={()=>void generateDescription(true)}>Answer quick questions</button>}

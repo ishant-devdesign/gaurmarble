@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  describePixels, visualSimilarity, colorTagIds, candidateTags, suggestedTitle, descriptionVariant, approvedReferenceUrl, analysePhoto, approvedStoredPhotoUrl, choosePhotoSource, visualAppearance, describePhotoSource, suggestVisualTags, buildPhotoGuideQuestions, buildGuidedDraft,
+  describePixels, visualSimilarity, colorTagIds, candidateTags, suggestedTitle, descriptionVariant, approvedReferenceUrl, analysePhoto, approvedStoredPhotoUrl, choosePhotoSource, visualAppearance, describePhotoSource, suggestVisualTags, buildPhotoGuideQuestions, buildGuidedDraft, materialConflict,
 } from "../lib/catalogue/photo-assist.ts";
 
 function patch(rgb, size = 8) {
@@ -250,4 +250,26 @@ test("Bridgestone-style catalogue descriptions are natural and shade families re
     assert.match(draft,/Bridgestone/);assert.match(draft,/onyx/);assert.match(draft,/yellow tones/);assert.match(draft,/matte finish/);
     assert.doesNotMatch(draft,/beige|a onyx|photograph|Catalogue attributes|Color:|Finish:|Stone Type:|premium|durable|Italian/i);
   }
+});
+
+test("renamed Mango Marble prompts stone-type confirmation and replaces stale Onyx tag",()=>{
+  const taxonomy=groups.map(g=>g.id==="types"?{...g,tags:[...g.tags,{id:"onyx",name:"Onyx"}]}:g);
+  const selected=["onyx","grey","polished","thickness"];
+  assert.equal(materialConflict("Mango Marble",selected,taxonomy),true);
+  assert.equal(materialConflict("Mango",selected,taxonomy),false);
+  const questions=buildPhotoGuideQuestions("Mango Marble",selected,taxonomy);
+  assert.equal(questions.length,1);
+  assert.equal(questions[0].id,"types");
+  assert.match(questions[0].detail,/Onyx/);
+  for(let i=0;i<3;i++)assert.doesNotMatch(descriptionVariant("Mango Marble",selected,taxonomy,i),/onyx/i);
+  const draft=buildGuidedDraft({title:"Mango Marble",selectedTagIds:selected,groups:taxonomy,questions,answers:{types:{mode:"tag",id:"marble"}}});
+  assert.deepEqual(draft.tagIds,["marble"]);
+  assert.deepEqual(draft.removeTagIds,["onyx"]);
+  assert.match(draft.description,/marble stone/i);
+  assert.doesNotMatch(draft.description,/onyx/i);
+  const other=buildGuidedDraft({title:"Mango Marble",selectedTagIds:selected,groups:taxonomy,questions,answers:{types:{mode:"other",text:"Marble"}}});
+  assert.deepEqual(other.tagIds,["marble"]);assert.deepEqual(other.removeTagIds,["onyx"]);
+  const skipped=buildGuidedDraft({title:"Mango Marble",selectedTagIds:selected,groups:taxonomy,questions,answers:{types:{mode:"skip"}}});
+  assert.doesNotMatch(skipped.description,/onyx/i);
+  assert.equal(buildPhotoGuideQuestions("Mango",selected,taxonomy,undefined,true)[0].id,"types");
 });

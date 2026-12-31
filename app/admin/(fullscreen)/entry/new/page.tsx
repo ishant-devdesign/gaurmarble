@@ -6,6 +6,7 @@ import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 import EditorShell from "@/components/admin/catalogue/EditorShell";
 import PhotoAssistPanel from "@/components/admin/catalogue/PhotoAssistPanel";
+import StyledCheckbox from "@/components/ui/StyledCheckbox";
 import CatalogueSuccessTransition from "@/components/admin/catalogue/CatalogueSuccessTransition";
 import { catalogueReturnUrl, requireCatalogueMutation } from "@/lib/admin/catalogue-mutations";
 import StepDetails from "@/components/admin/catalogue/StepDetails";
@@ -266,6 +267,7 @@ export default function NewEntryPage() {
     <div>
       <EditorShell
         finished={step === 3}
+        step={step}
         left={
           step === 1 ? (
             <div className="flex flex-col gap-3 min-h-0 h-full justify-between overflow-y-auto">
@@ -341,7 +343,7 @@ export default function NewEntryPage() {
 
               <div className="rounded-2xl border border-badge-border bg-input-background p-3 space-y-2">
                 <p className="text-sm font-medium">Required groups: Color, Thickness, Finish, Stone Type.</p>
-                {missing.length ? <p role="status" className="text-sm">Still needed: {missing.join(", ")}. Select thickness and finish using the actual stone specifications.</p> : <label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={tagsConfirmed} onChange={event=>setTagsConfirmed(event.target.checked)} disabled={savingStep2}/><span>I reviewed and confirm the selected tags describe this stone accurately.</span></label>}
+                {missing.length ? <p role="status" className="text-sm">Still needed: {missing.join(", ")}. Select thickness and finish using the actual stone specifications.</p> : <label className="flex gap-2 items-start text-sm"><StyledCheckbox checked={tagsConfirmed} onChange={event=>setTagsConfirmed(event.target.checked)} disabled={savingStep2}/><span>I reviewed and confirm the selected tags describe this stone accurately.</span></label>}
               </div>
               <div className="flex justify-between">
                 <button
@@ -368,8 +370,7 @@ export default function NewEntryPage() {
               <h2 role="status" className="text-xl font-thin text-center w-full">
                 Step 3 of 3 · Entry <span className="text-gray-400">published.</span>
               </h2>
-              <div className="flex w-full items-center justify-center h-full min-h-fit p-4">
-                <CatalogueSuccessTransition onComplete={() => router.replace(catalogueReturnUrl(state.entryId))}>
+              <CatalogueSuccessTransition onComplete={() => router.replace(catalogueReturnUrl(state.entryId))}>
                 <EntryPreview
                   serialNumber={state.serialNumber}
                   name={state.name}
@@ -378,13 +379,6 @@ export default function NewEntryPage() {
                   tags={resolvedPreviewTags}
                 />
                 </CatalogueSuccessTransition>
-              </div>
-
-              <div className="text-black">
-                <CustomButton onClick={() => router.replace(catalogueReturnUrl(state.entryId))}>
-                  Done
-                </CustomButton>
-              </div>
             </div>
           ) : (
             <div className="scrollbar-black flex flex-col items-start justify-between text-white w-full h-full rounded-3xl overflow-auto py-6">

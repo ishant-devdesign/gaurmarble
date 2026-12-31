@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ChevronUp } from "lucide-react";
 
@@ -8,12 +8,18 @@ export default function EditorShell({
   left,
   right,
   finished = false,
+  step = 1,
 }: {
   left: React.ReactNode;
   right: React.ReactNode;
   finished?: boolean;
+  step?: number;
 }) {
   const reduce = useReducedMotion();
+  const previousStep=useRef(step);
+  const direction=step>=previousStep.current?1:-1;
+  useEffect(()=>{previousStep.current=step;},[step]);
+  const editorContent=<motion.div key={step} initial={reduce?false:{opacity:0,y:direction*8,filter:"blur(3px)"}} animate={{opacity:1,y:0,filter:"blur(0px)"}} transition={{duration:reduce?0:.25,ease:[.22,1,.36,1]}} className="h-full min-h-0">{left}</motion.div>;
   const [isMobile, setIsMobile] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
 
@@ -50,7 +56,7 @@ export default function EditorShell({
               transition={{ duration: reduce ? 0 : 0.3, ease: "easeInOut" }}
               className="bg-card-background rounded-4xl p-6 mr-3 h-full"
             >
-              {left}
+              {editorContent}
             </motion.div>
           )}
         </AnimatePresence>
@@ -88,7 +94,7 @@ export default function EditorShell({
         overflow-y-auto
       "
           >
-            {left}
+            {editorContent}
           </motion.div>
         )}
       </AnimatePresence>

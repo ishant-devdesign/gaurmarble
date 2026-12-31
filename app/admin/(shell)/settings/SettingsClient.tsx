@@ -4,6 +4,7 @@ import LoginSessions from "@/components/admin/LoginSessions";
 import { useEffect, useState } from "react";
 import CustomButton from "@/components/ui/CustomButton";
 import { useAlert } from "@/components/ui/AlertProvider";
+import revealStyles from "@/components/ui/skeleton/Skeleton.module.css";
 import AnimatedCheckbox from "@/components/ui/AnimatedCheckbox";
 import { ChevronDown, Eye, EyeOff } from "lucide-react";
 
@@ -273,7 +274,7 @@ export default function SettingsClient({
         <button aria-pressed={tab==="mail"} onClick={()=>setTab("mail")} className={`px-5 py-2 rounded-full text-sm ${tab==="mail"?"bg-black text-white":""}`}>Email settings</button>
         <button aria-pressed={tab==="sessions"} onClick={()=>setTab("sessions")} className={`px-5 py-2 rounded-full text-sm ${tab==="sessions"?"bg-black text-white":""}`}>Login sessions</button>
       </div>
-      <div className="overflow-y-auto mt-3">
+      <div key={tab} className={`${revealStyles.reveal} overflow-y-auto mt-3`}>
         {tab==="sessions"&&<LoginSessions/>}
         {tab==="mail"&&settings && (
           <div className="flex flex-col gap-4 max-w-xl">

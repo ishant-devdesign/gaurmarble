@@ -263,11 +263,23 @@ function words(values:string[]) {
 }
 function sentence(value:string) { return value.trim().replace(/[.!?]+$/, "")+"."; }
 
+// Name words are only a consistency signal, never a material identification.
+export function materialConflict(title: string, selectedIds: string[], groups: TagGroup[]) {
+  const tags=groups.filter(group=>groupKind(group.name)==="material").flatMap(group=>group.tags);
+  const chosen=tags.filter(tag=>selectedIds.includes(tag.id));
+  const normalized=title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+  const named=tags.filter(tag=>{
+    const term=tag.name.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    return term && (" "+normalized+" ").includes(" "+term+" ");
+  });
+  return chosen.length>1 || (named.length===1 && chosen.length===1 && named[0].id!==chosen[0].id);
+}
+
 export function descriptionVariant(title: string, selectedIds: string[], groups: TagGroup[], variant: number, visual?: PhotoDescriptor) {
   const name=title.trim(); if(!name)return "";
   const selected=new Set(selectedIds);
   const known=(kind:ReturnType<typeof groupKind>)=>words(groups.filter(group=>groupKind(group.name)===kind).flatMap(group=>group.tags.filter(tag=>selected.has(tag.id)).map(tag=>tag.name)));
-  const material=known("material"), color=known("color"), finish=known("finish"), pattern=known("pattern");
+  const material=materialConflict(name,selectedIds,groups)?"":known("material"), color=known("color"), finish=known("finish"), pattern=known("pattern");
   const measured=visual?visualAppearance(visual):null;
   const tones=color?`${color} tones`:measured?.color;
   const stone=material||"stone";
@@ -367,11 +379,11 @@ export type GuideQuestion = {
   choices: { id: string; label: string }[]; placeholder: string;
 };
 export type GuideAnswer = { mode: "tag"; id: string } | { mode: "other"; text: string } | { mode: "skip" };
-export type GuidedDraft = { title: string; description: string; tagIds: string[] };
+export type GuidedDraft = { title: string; description: string; tagIds: string[]; removeTagIds?: string[] };
 
 const clean = (value: string, max: number) => value.trim().replace(/\s+/g," ").slice(0,max);
 
-export function buildPhotoGuideQuestions(title: string, selectedTagIds: string[], groups: TagGroup[], visual?: PhotoDescriptor): GuideQuestion[] {
+export function buildPhotoGuideQuestions(title: string, selectedTagIds: string[], groups: TagGroup[], visual?: PhotoDescriptor, reviewMaterial=false): GuideQuestion[] {
   const questions: GuideQuestion[] = [];
   const generic = !title.trim() || (visual && title.trim().toLowerCase() === suggestedTitle(visual).toLowerCase()) ||
     /^(black|white|gray|grey|beige|brown|red|yellow|green|blue|purple) stone$/i.test(title.trim());
@@ -389,8 +401,11 @@ export function buildPhotoGuideQuestions(title: string, selectedTagIds: string[]
   for (const question of relevant) {
     if (questions.length >= 4) break;
     const group = groups.find(g => question.kind === "thickness" ? /thickness/i.test(g.name) : groupKind(g.name) === question.kind);
-    if (!group || group.tags.some(tag => selected.has(tag.id))) continue;
-    questions.push({ id:group.id, label:question.label, detail:question.detail, kind:"tag", groupName:group.name,
+    if (!group) continue;
+    const existing=group.tags.filter(tag=>selected.has(tag.id));
+    const checkMaterial=question.kind==="material" && (reviewMaterial || materialConflict(title,selectedTagIds,groups));
+    if (existing.length && !checkMaterial) continue;
+    questions.push({ id:group.id, label:checkMaterial&&existing.length?"Confirm or change the stone type":question.label, detail:checkMaterial&&existing.length?`Currently selected: ${existing.map(tag=>tag.name).join(", ")}. Check this against the actual stone and its name. Choose the correct type below.`:question.detail, kind:"tag", groupName:group.name,
       choices:group.tags.map(tag=>({id:tag.id,label:tag.name})),placeholder:`Other verified ${group.name.toLowerCase()}` });
   }
   return questions;
@@ -403,6 +418,7 @@ export function buildGuidedDraft(input: {
   let title = clean(input.title,120);
   const selected = new Set(input.selectedTagIds);
   const added = new Set<string>();
+  const removed = new Set<string>();
   const userDetails: string[] = [];
   for (const question of input.questions) {
     const answer = input.answers[question.id];
@@ -413,12 +429,21 @@ export function buildGuidedDraft(input: {
     } else if (answer.mode === "tag") {
       const group=input.groups.find(group=>group.id===question.id);
       if (group?.tags.some(tag=>tag.id===answer.id) && question.choices.some(choice=>choice.id===answer.id)) {
+        if (groupKind(group.name)==="material") {
+          for (const tag of group.tags) if(tag.id!==answer.id && selected.delete(tag.id)) removed.add(tag.id);
+        }
         if (!selected.has(answer.id)) added.add(answer.id);
         selected.add(answer.id);
         if (/thickness/i.test(group.name)) { const known=group.tags.find(tag=>tag.id===answer.id); if(known)userDetails.push(`The confirmed thickness is ${known.name}`); }
       }
     } else if (answer.mode === "other" && question.groupName) {
       const detail=clean(answer.text,180);
+      if(detail && groupKind(question.groupName)==="material"){
+        const group=input.groups.find(group=>group.id===question.id);
+        const match=group?.tags.find(tag=>tag.name.toLowerCase()===detail.toLowerCase());
+        for (const tag of group?.tags??[]) if(tag.id!==match?.id&&selected.delete(tag.id)) removed.add(tag.id);
+        if(match){ if(!selected.has(match.id))added.add(match.id);selected.add(match.id);continue; }
+      }
       if(detail)userDetails.push(question.groupName.match(/finish|surface/i)?`The finish is ${detail}`:question.groupName.match(/colou?r/i)?`The colour is ${detail}`:question.groupName.match(/thickness/i)?`The thickness is ${detail}`:question.groupName.match(/type|material/i)?`The stone type is ${detail}`:detail);
     }
   }
@@ -428,5 +453,5 @@ export function buildGuidedDraft(input: {
   if (userDetails.length) description += " " + userDetails.map(sentence).join(" ");
   const note=clean(input.note??"",400);
   if(note) description += " " + note;
-  return {title,description,tagIds:[...added]};
+  return {title,description,tagIds:[...added],...(removed.size?{removeTagIds:[...removed]}:{})};
 }

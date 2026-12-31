@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import EditorShell from "@/components/admin/catalogue/EditorShell";
 import PhotoAssistPanel from "@/components/admin/catalogue/PhotoAssistPanel";
+import StyledCheckbox from "@/components/ui/StyledCheckbox";
 import CatalogueSuccessTransition from "@/components/admin/catalogue/CatalogueSuccessTransition";
 import { catalogueReturnUrl, requireCatalogueMutation } from "@/lib/admin/catalogue-mutations";
 import { missingRequiredGroups, newlyMissingGroups } from "@/lib/admin/required-tags";
@@ -229,6 +230,7 @@ export default function EditEntryPage({
     <>
       <EditorShell
         finished={step === 3}
+        step={step}
         left={
           step === 1 ? (
             <div className="flex flex-col gap-3 overflow-y-auto min-h-0 h-full justify-between">
@@ -295,7 +297,7 @@ export default function EditEntryPage({
 
               <div className="rounded-2xl bg-input-background border border-badge-border p-3 text-sm space-y-2">
                 {missingBlocking.length>0?<p role="status">Required tags missing: {missingBlocking.join(", ")}.</p>:missing.length>0?<p>Legacy entry: {missing.join(", ")} still missing. Existing gaps are allowed for unrelated edits; add these details when known.</p>:<p>All four required tag groups selected.</p>}
-                {needsTagReview&&!missingBlocking.length&&<label className="flex gap-2"><input type="checkbox" checked={tagsConfirmed} onChange={e=>setTagsConfirmed(e.target.checked)}/><span>I reviewed and confirm these tags are accurate.</span></label>}
+                {needsTagReview&&!missingBlocking.length&&<label className="flex gap-2"><StyledCheckbox checked={tagsConfirmed} onChange={e=>setTagsConfirmed(e.target.checked)}/><span>I reviewed and confirm these tags are accurate.</span></label>}
               </div>
               <div className="flex justify-between">
                 <button
@@ -322,8 +324,7 @@ export default function EditEntryPage({
               <h2 role="status" className="text-xl font-thin text-center w-full">
                 Entry <span className="text-gray-400">Saved.</span>
               </h2>
-              <div className="flex w-full items-center justify-center h-full min-h-fit p-4">
-                <CatalogueSuccessTransition onComplete={() => router.replace(catalogueReturnUrl(state.entryId))}>
+              <CatalogueSuccessTransition onComplete={() => router.replace(catalogueReturnUrl(state.entryId))}>
                 <EntryPreview
                   serialNumber={state.serialNumber}
                   name={state.name}
@@ -332,13 +333,6 @@ export default function EditEntryPage({
                   tags={resolvedPreviewTags}
                 />
                 </CatalogueSuccessTransition>
-              </div>
-
-              <div className="text-black">
-                <CustomButton onClick={() => router.replace(catalogueReturnUrl(state.entryId))}>
-                  Done
-                </CustomButton>
-              </div>
             </div>
           ) : (
             <div className="scrollbar-black flex flex-col items-start justify-between text-white w-full h-full rounded-3xl overflow-auto py-6">
