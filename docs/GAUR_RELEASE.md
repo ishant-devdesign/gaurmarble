@@ -2,10 +2,10 @@
 
 ## Review and deployment order
 
-This release includes the previously tested mobile editor, catalogue shortlist, inquiry UX and admin motion changes, then public SEO pages, Stone Guides, and the editorial admin. It does not change existing catalogue records, Gmail credentials, account ownership, or deployed database security policies.
+This release includes the previously tested mobile editor, catalogue shortlist, inquiry UX and admin motion changes, then public SEO pages, Stone Guides, and the editorial admin. It does not change existing catalogue records, Gmail credentials, account ownership, or currently deployed database security policies until explicitly approved.
 
 1. Confirm the target production project is the existing Gaur Marble database. Take an authorised snapshot or backup before applying changes. Verify catalogue counts and existing published photos.
-2. Apply the additive migrations after review, in order: `09_guides.sql` (protected guide table and verified save RPC), `10_seed_guides.sql` (five original guides, insert-only), and `12_guide_media.sql` (separate guide image bucket). Do not re-run destructive rollback scripts. `11_web_photo_lookup_quota.sql` is optional and is required only before any Google web-photo lookup is enabled; it may be separately reviewed. Confirm all migrations succeeded before deploying the editor.
+2. Apply the additive and access-hardening migrations after review, in order: `09_guides.sql` (protected guide table and verified save RPC), `10_seed_guides.sql` (five original guides, insert-only), `12_guide_media.sql` (separate guide image bucket), and `13_mail_settings_hardening.sql` (owner-only SMTP settings updates, explicitly restricted safe SMTP endpoints). Migration 13 does not change existing mail settings or credentials; it changes access privileges, so apply it alongside the matching server release. Do not re-run destructive rollback scripts. `11_web_photo_lookup_quota.sql` is optional and is required only before any Google web-photo lookup is enabled; it may be separately reviewed. Confirm all migrations succeeded before deploying the editor.
 3. Leave `GAUR_WEB_PHOTO_LOOKUP` disabled and `GOOGLE_CLOUD_VISION_API_KEY` unset until the owner deliberately chooses to enable and configure Google Cloud Vision. No paid calls or Google account changes are needed for local photo assist, blog content, or SEO.
 4. Merge the exact tested release PR only after owner approval and green Vercel preview. Verify production deployment commit and public routes.
 
