@@ -47,3 +47,23 @@ test("SMTP provider derives from existing host, not a new schema column",()=>{
   assert.equal(providerForHost("smtp.mail.yahoo.com"),"yahoo");
   assert.equal(providerForHost("mail.example.invalid"),"custom");
 });
+import { publishDraft, validSerial } from "../lib/admin/draft-workflow.ts";
+test("new-entry retries reuse saved draft and uploaded image instead of duplicate creation", async()=>{
+  const checkpoint={entryId:null,uploadedImage:null}, details={serialNumber:"ST-123",name:"Granite",description:""}, image={file:"fixture"};
+  const calls=[]; let fail=true;
+  const ops={create:async()=>{calls.push("create");return one;},update:async()=>{calls.push("update");},upload:async()=>{calls.push("upload");},tags:async()=>{calls.push("tags");if(fail)throw new Error("fixture failure");},publish:async()=>{calls.push("publish");}};
+  await assert.rejects(publishDraft(checkpoint,details,image,[two],ops),/failure/);
+  assert.equal(checkpoint.entryId,one);assert.equal(checkpoint.uploadedImage,image);
+  fail=false;await publishDraft(checkpoint,details,image,[two],ops);
+  assert.deepEqual(calls,["create","upload","tags","update","tags","publish"]);
+  assert.ok(validSerial("ST-123"));assert.ok(!validSerial("bad serial"));assert.ok(!validSerial("x".repeat(81)));
+});
+import { missingRequiredGroups, newlyMissingGroups, invalidTagIds } from "../lib/admin/required-tags.ts";
+test("mandatory group validation and non-worsening legacy edits",()=>{
+ const groups=["Color","Thickness","Finish","Stone Type","Application","Size"].map((name,i)=>({id:String(i),name,slug:name.toLowerCase().replace(" ","-"),tags:[{id:"tag-"+i}]}));
+ assert.deepEqual(missingRequiredGroups(groups,["tag-0","tag-1","tag-2","tag-3"]),[]);
+ assert.deepEqual(missingRequiredGroups(groups,["tag-0","tag-4","tag-5"]),["Thickness","Finish","Stone Type"]);
+ assert.deepEqual(newlyMissingGroups(groups,["tag-0"],["tag-0","tag-4"]),[]);
+ assert.deepEqual(newlyMissingGroups(groups,["tag-0","tag-1"],["tag-0"]),["Thickness"]);
+ assert.deepEqual(invalidTagIds(groups,["tag-0","bad"]),["bad"]);
+});

@@ -3,6 +3,7 @@
 
 import {
   Hash,
+  Camera,
   Upload,
   Image as ImageIcon,
   X,
@@ -47,6 +48,7 @@ export type StepDetailsProps = {
   serialChecking?: boolean;
   serialFormatValid?: boolean;
   serialReadOnly?: boolean;
+  photoAssist?: React.ReactNode;
 };
 
 type SerialStatus =
@@ -94,8 +96,10 @@ export default function StepDetails({
   serialChecking = false,
   serialFormatValid = true,
   serialReadOnly = false,
+  photoAssist,
 }: StepDetailsProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const cameraRef = useRef<HTMLInputElement | null>(null);
   const dragCounter = useRef(0);
 
   const [isDragging, setIsDragging] = useState(false);
@@ -739,67 +743,9 @@ export default function StepDetails({
           Entry Details
         </div>
 
-        {/* Serial */}
-        <div className="flex flex-col">
-          <label htmlFor="serial-input" className="block text-sm mb-2">
-            Serial Number
-          </label>
-
-          <div className="flex items-center gap-3 w-full rounded-full border py-3 px-4 text-2xl border-input-border bg-input-background">
-            <Hash size={24} className="text-gray-400" />
-
-            <input
-              id="serial-input"
-              value={serialNumber}
-              readOnly={serialReadOnly}
-              onChange={(e) => {
-                const value = e.target.value.toUpperCase();
-                onChangeSerial(value);
-              }}
-              placeholder="ST-002"
-              className="bg-transparent outline-none flex-1 w-full"
-            />
-
-            {!serialReadOnly && <SerialPill />}
-          </div>
-
-          {!serialFormatValid && (
-            <div className="text-xs text-amber-700 mt-1">
-              Only A–Z, 0–9 and hyphens are allowed
-            </div>
-          )}
-        </div>
-
-        {/* Name */}
-        <div className="flex flex-col">
-          <label htmlFor="name-input" className="block text-sm mb-2">
-            Name
-          </label>
-          <input
-            id="name-input"
-            value={name}
-            onChange={(e) => onChangeName(e.target.value)}
-            className="w-full rounded-full border py-3 px-6 text-2xl border-input-border bg-input-background outline-none"
-          />
-        </div>
-
-        {/* Description */}
-        <div className="flex flex-col">
-          <label htmlFor="desc-input" className="block text-sm mb-2">
-            Description
-          </label>
-          <textarea
-            id="desc-input"
-            rows={4}
-            value={description}
-            onChange={(e) => onChangeDescription(e.target.value)}
-            className="w-full rounded-4xl border py-3 px-6 text-2xl border-input-border bg-input-background outline-none min-h-14.5"
-          />
-        </div>
-
         {/* Image */}
         <div className="flex flex-col gap-2">
-          <label className="block text-sm">Image</label>
+          <label className="block text-sm">Stone photo (required)</label>
 
           {error && (
             <div className="text-sm text-red-600 flex items-center gap-1">
@@ -808,7 +754,7 @@ export default function StepDetails({
             </div>
           )}
 
-          <div className="flex gap-1 items-start h-40">
+          <div className="flex gap-2 items-start h-32 sm:h-40 min-w-0">
             <div className="relative h-full aspect-square rounded-3xl border border-badge-border bg-gray-50 flex items-center justify-center overflow-hidden">
               {previewObjectUrl || imageUrl ? (
                 <img
@@ -846,7 +792,7 @@ export default function StepDetails({
             </div>
 
             <div
-              className={`flex-1 h-full min-w-40 rounded-3xl border-2 border-dashed p-6 cursor-pointer ${
+              className={`flex-1 h-full min-w-0 rounded-3xl border-2 border-dashed p-2 sm:p-4 cursor-pointer ${
                 isDragging ? "border-black bg-gray-100" : "border-input-border"
               }`}
               onClick={() => inputRef.current?.click()}
@@ -869,10 +815,11 @@ export default function StepDetails({
                 setIsDragging(false);
                 if (e.dataTransfer?.files) handleFiles(e.dataTransfer.files);
               }}
+              role="button"
+              aria-label="Choose or drop stone image"
               tabIndex={0}
               onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ")
-                  inputRef.current?.click();
+                if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inputRef.current?.click(); }
               }}
             >
               <div className="flex flex-col items-center justify-center h-full gap-2">
@@ -888,9 +835,76 @@ export default function StepDetails({
             type="file"
             accept="image/png,image/jpeg"
             className="hidden"
-            onChange={(e) => handleFiles(e.target.files)}
+            onChange={(e) => { handleFiles(e.target.files); e.target.value = ""; }}
+          />
+          <input ref={cameraRef} type="file" accept="image/png,image/jpeg" capture="environment" className="hidden" onChange={(e)=>{handleFiles(e.target.files);e.target.value="";}} />
+          <button type="button" className="lg:hidden rounded-full border border-badge-border bg-input-background px-4 py-3 flex items-center gap-2 w-fit" onClick={()=>cameraRef.current?.click()}><Camera size={18}/>Take a photo</button>
+        </div>
+        {photoAssist}
+
+        {/* Serial */}
+        <div className="flex flex-col">
+          <label htmlFor="serial-input" className="block text-sm mb-2">
+            Serial Number
+          </label>
+
+          <div className="flex items-center gap-3 w-full rounded-full border py-3 px-4 text-2xl border-input-border bg-input-background">
+            <Hash size={24} className="text-gray-400" />
+
+            <input
+              id="serial-input"
+              value={serialNumber}
+              readOnly={serialReadOnly}
+              onChange={(e) => {
+                const value = e.target.value.toUpperCase();
+                onChangeSerial(value);
+              }}
+              placeholder="ST-002"
+              maxLength={80}
+              aria-invalid={!serialFormatValid}
+              className="bg-transparent outline-none flex-1 min-w-0 w-full"
+            />
+
+            {!serialReadOnly && <SerialPill />}
+          </div>
+
+          {!serialFormatValid && (
+            <div className="text-xs text-amber-700 mt-1">
+              Only A–Z, 0–9 and hyphens are allowed
+            </div>
+          )}
+        </div>
+
+        {/* Name */}
+        <div className="flex flex-col">
+          <label htmlFor="name-input" className="block text-sm mb-2">
+            Name
+          </label>
+          <input
+            id="name-input"
+            maxLength={200}
+            required
+            value={name}
+            onChange={(e) => onChangeName(e.target.value)}
+            className="w-full rounded-full border py-3 px-6 text-2xl border-input-border bg-input-background outline-none"
           />
         </div>
+
+        {/* Description */}
+        <div className="flex flex-col">
+          <label htmlFor="desc-input" className="block text-sm mb-2">
+            Description
+          </label>
+          <textarea
+            id="desc-input"
+            maxLength={3000}
+            rows={4}
+            value={description}
+            onChange={(e) => onChangeDescription(e.target.value)}
+            className="w-full rounded-4xl border py-3 px-6 text-2xl border-input-border bg-input-background outline-none min-h-14.5"
+          />
+        </div>
+
       </div>
 
       {/* Editor modal */}

@@ -14,6 +14,8 @@ export type TagGroup = {
   id: string;
   name: string;
   icon: string;
+  slug?: string;
+  is_system?: boolean;
   tags: Tag[];
 };
 
@@ -176,6 +178,8 @@ export default function StepTags({
                 <button
                   key={tag.id}
                   type="button"
+                  aria-pressed={active}
+                  disabled={tag.id.startsWith("temp-")}
                   onClick={() => onToggleTag(tag.id)}
                   className={`
                     rounded-full

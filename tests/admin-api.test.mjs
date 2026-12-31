@@ -13,6 +13,8 @@ const token=`${encode({alg:"HS256",typ:"JWT"})}.${encode({sub:id,email,exp:Math.
 const cookie=`sb-127-auth-token=base64-${encode({access_token:token,refresh_token:"dummy",expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,token_type:"bearer",user})}`;
 const settings={id,system_email:email,email_app_password:"fixture-secret",smtp_host:"smtp.zoho.in",smtp_port:587,smtp_secure:false,from_name:"Fixture",reply_to:null};
 const records=[];
+const groupTags=["Color","Thickness","Finish","Stone Type"].map((name,i)=>({id:`550e8400-e29b-41d4-a716-44665544001${i}`,name,slug:name.toLowerCase().replace(" ","-"),icon:"tag",is_system:true,tags:[{id:`550e8400-e29b-41d4-a716-44665544002${i}`,name:`Fixture ${name}`,slug:`fixture-${i}`}]}));
+let chosenTags=[groupTags[0].tags[0].id];
 const message={id,name:"Fixture Customer",email:"customer@example.invalid",phone:"",message:"Fixture inquiry",created_at:"2026-12-30T00:00:00Z",status:"new",deleted_at:null,quote_items:[],notification_status:"failed"};
 const fixture=createServer(async(req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1:54321");
@@ -28,9 +30,14 @@ const fixture=createServer(async(req,res)=>{
    records.push({path:url.pathname,body:JSON.parse(raw)});
    return send({},204);
  }
+ if(url.pathname==="/rest/v1/tag_groups")return send(groupTags);
+ if(url.pathname==="/rest/v1/entry_tags")return send(chosenTags.map(tag_id=>({tag_id})));
  if(url.pathname==="/rest/v1/catalogue_entries"){
-   records.push({path:url.pathname,params:Object.fromEntries(url.searchParams)});
-   return send([{id,serial_number:"1",name:"Granite",status:"published",entry_tags:[]}],206,{"Content-Range":"0-0/1"});
+   records.push({path:url.pathname,method:req.method,params:Object.fromEntries(url.searchParams)});
+   if(req.method==="PATCH")return send({},204);
+   if(url.searchParams.has("serial_number"))return send([]);
+   if(url.searchParams.has("id"))return send([{id,status:"draft",name:"Granite",serial_number:"1",image_url:"/fixture.png"}]);
+   return send([{id,serial_number:"1",name:"Granite",status:"published",updated_at:"2026-12-30T00:00:00Z",description:"Fixture granite stone",entry_tags:[]}],206,{"Content-Range":"0-0/1"});
  }
  if(url.pathname==="/rest/v1/contact_messages"){
    records.push({path:url.pathname,method:req.method,params:Object.fromEntries(url.searchParams)});
@@ -60,14 +67,18 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
   assert.ok(cat.select.includes("filter_tag_0:entry_tags!inner(tag_id)"));assert.equal(cat["filter_tag_0.tag_id"],`eq.${tag}`);
   assert.equal((await api("/api/admin/messages/delete-permanent",{ids:[id]}))[0],200);
   const remove=records.find(row=>row.method==="DELETE");assert.equal(remove.params.deleted_at,"not.is.null");
+  assert.equal((await api("/api/admin/catalogue/publish",{entryId:id,reviewedRequiredTags:true}))[0],422);
+  chosenTags=groupTags.flatMap(group=>group.tags.map(tag=>tag.id));
+  assert.equal((await api("/api/admin/catalogue/publish",{entryId:id,reviewedRequiredTags:true}))[0],200);
   if(process.env.GAUR_PLAYWRIGHT_MODULE){
     const {chromium}=await import(process.env.GAUR_PLAYWRIGHT_MODULE);
-    const browser=await chromium.launch({executablePath:"/usr/bin/chromium",headless:true,args:["--no-sandbox"]});
+    const browser=await chromium.launch({executablePath:process.env.GAUR_CHROMIUM_PATH||"/usr/bin/chromium",headless:true,args:["--no-sandbox"]});
     try{
       const context=await browser.newContext({viewport:{width:1280,height:820},reducedMotion:"reduce"});
       await context.addCookies([{name:"sb-127-auth-token",value:cookie.split("=").slice(1).join("="),domain:"127.0.0.1",path:"/"}]);
       await context.route("**/*",route=>route.request().url().startsWith("http://127.0.0.1:")?route.continue():route.abort());
       const page=await context.newPage();
+      page.on("pageerror",error=>logs+="\nBROWSER: "+error.message);
       await page.goto("http://127.0.0.1:54322/admin/messages");
       await page.getByRole("heading",{name:"Inquiries",exact:true}).waitFor();
       await page.getByText("Fixture Customer",{exact:true}).waitFor();
@@ -83,6 +94,30 @@ test("admin settings projection preserves password; tag count uses pre-paginatio
       assert.equal(await page.locator("aside").first().getAttribute("data-persistent-test"),"yes");
       await page.locator("aside").first().getByRole("button",{name:"Messages",exact:true}).click();
       await page.getByRole("heading",{name:"Inquiries",exact:true}).waitFor();
+      await page.locator("aside").first().getByRole("button",{name:"Catalogue",exact:true}).click();
+      try{await page.getByRole("heading",{name:"Granite",exact:true}).waitFor({timeout:8000});}catch(error){logs+="\nCATALOGUE PAGE: "+await page.locator("body").innerText()+"\nFIXTURE RECORDS: "+JSON.stringify(records);throw error;}
+      await page.getByText("Published",{exact:true}).waitFor();
+      await page.getByRole("button",{name:"Edit Granite",exact:true}).waitFor();
+      await page.getByRole("button",{name:"Delete Granite",exact:true}).waitFor();
+      await page.goto("http://127.0.0.1:54322/admin/entry/new");
+      await page.getByText("Step 1 of 3 · Stone details").waitFor();
+      assert.equal(await page.locator('input[type="file"][capture="environment"]').count(),1);
+      await page.getByLabel("Serial Number",{exact:true}).fill("TEST-NEW");
+      await page.getByLabel("Name",{exact:true}).fill("Fixture Stone");
+      assert.equal(await page.getByRole("button",{name:"Next",exact:true}).isDisabled(),true);
+      await page.locator('input[type="file"]').first().setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZioAAAAASUVORK5CYII=","base64")});
+      await page.getByRole("button",{name:"Save",exact:true}).click();
+      await page.getByRole("button",{name:"Next",exact:true}).click();
+      await page.getByText("Step 2 of 3 · Classification").waitFor();
+      assert.ok(await page.getByRole("button",{name:"Publish entry",exact:true}).isDisabled());
+      for(const name of ["Fixture Color","Fixture Thickness","Fixture Finish","Fixture Stone Type"]){
+        await page.getByRole("button",{name,exact:true}).click();
+      }
+      assert.ok(await page.getByRole("button",{name:"Publish entry",exact:true}).isDisabled());
+      await page.getByRole("checkbox",{name:/I reviewed and confirm/}).check();
+      assert.equal(await page.getByRole("button",{name:"Publish entry",exact:true}).isEnabled(),true);
+      // Exit without publishing. The fixture API tests publication independently.
+
     }finally{await browser.close();}
   }
  } catch(err){throw new Error(`Fixture failed: ${err.message}\n${logs}`);} finally{app.kill("SIGTERM");fixture.close();}

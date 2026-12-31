@@ -1,7 +1,9 @@
 // app/api/admin/catalogue/tags/route.ts
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/auth";
-import { replaceEntryTags } from "@/lib/db/tags";
+import { invalidTagIds, newlyMissingGroups } from "@/lib/admin/required-tags";
+import { uuidPattern } from "@/lib/admin/inventory";
+import { getAllTagGroupsWithTags, getTagIdsForEntry, replaceEntryTags } from "@/lib/db/tags";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function POST(request: Request) {
@@ -14,18 +16,26 @@ export async function POST(request: Request) {
     const { entryId, tagIds } = body || {};
 
     // 3️⃣ Validate input
-    if (!entryId || !Array.isArray(tagIds)) {
+    if (typeof entryId !== "string" || !uuidPattern.test(entryId) || !Array.isArray(tagIds) || tagIds.length > 100 || tagIds.some(id=>typeof id!=="string"||!uuidPattern.test(id))) {
       return NextResponse.json(
         { error: "entryId and tagIds[] are required" },
         { status: 400 }
       );
     }
 
-    // 4️⃣ Replace tags
-    await replaceEntryTags(entryId, tagIds);
-
-    // 5️⃣ Touch updated_at
     const supabase = await createSupabaseServerClient();
+    const {data:entry,error:entryError}=await supabase.from("catalogue_entries").select("status").eq("id",entryId).maybeSingle();
+    if(entryError)throw entryError;
+    if(!entry)return NextResponse.json({error:"Entry not found"},{status:404});
+    const groups=await getAllTagGroupsWithTags();
+    const unique=[...new Set<string>(tagIds)];
+    if(invalidTagIds(groups,unique).length)return NextResponse.json({error:"One or more tags are unavailable. Refresh and try again."},{status:422});
+    if(entry.status==="published"){
+      const missing=newlyMissingGroups(groups,await getTagIdsForEntry(entryId),unique);
+      if(missing.length)return NextResponse.json({error:`Required tags cannot be removed: ${missing.join(", ")}`},{status:422});
+    }
+    await replaceEntryTags(entryId, unique);
+    // Touch updated_at
     await supabase
       .from("catalogue_entries")
       .update({ updated_at: new Date().toISOString() })
