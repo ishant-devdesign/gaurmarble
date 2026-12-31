@@ -3,7 +3,7 @@ export const CONSENT_KEY = "gaur:analytics-consent:v1";
 export const CONSENT_CHANGE = "gaur:analytics-consent";
 export const OPEN_PREFERENCES = "gaur:analytics-preferences";
 export const OFFICIAL_ORIGIN = "https://gaurmarble.com";
-export const PUBLIC_PATHS = ["/", "/catalogue", "/legacy"] as const;
+export const PUBLIC_PATHS = ["/", "/catalogue", "/legacy", "/guides"] as const;
 type PublicPath = (typeof PUBLIC_PATHS)[number];
 type Consent = "accepted" | "necessary";
 type Placement = "shortlist" | "catalogue" | "inquire" | "footer" | "header";
@@ -22,11 +22,12 @@ type AnalyticsWindow = Window & {
 };
 const runtime = () => window as AnalyticsWindow;
 let enabled = false;
-let lastPath: PublicPath | null = null;
+let lastPath: string | null = null;
 let initialized = false;
 
 export function publicLocation(origin: string, path: string) {
-  return origin === OFFICIAL_ORIGIN && PUBLIC_PATHS.includes(path as PublicPath)
+  const approved = PUBLIC_PATHS.includes(path as PublicPath) || /^\/guides\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path) && path.length <= 128 || /^\/catalogue\/stone\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(path);
+  return origin === OFFICIAL_ORIGIN && approved
     ? OFFICIAL_ORIGIN + path
     : null;
 }
@@ -70,7 +71,12 @@ const titleFor: Record<PublicPath, string> = {
   "/": "Gaur Marble & Granite",
   "/catalogue": "Stone catalogue | Gaur Marble & Granite",
   "/legacy": "Our legacy | Gaur Marble & Granite",
+  "/guides": "Stone guides | Gaur Marble & Granite",
 };
+
+function publicTitle(path: string) {
+  return titleFor[path as PublicPath] ?? (path.startsWith("/guides/") ? "Stone guide | Gaur Marble & Granite" : "Stone detail | Gaur Marble & Granite");
+}
 
 export function syncAnalytics(path: string) {
   const location = publicLocation(window.location.origin, path);
@@ -78,10 +84,10 @@ export function syncAnalytics(path: string) {
     stopAnalytics();
     return;
   }
-  const pagePath = path as PublicPath;
+  const pagePath = path;
   const w = runtime();
   w["ga-disable-G-05S278BV47"] = false;
-  const safePage = { page_location: location, page_referrer: "", page_title: titleFor[pagePath] };
+  const safePage = { page_location: location, page_referrer: "", page_title: publicTitle(pagePath) };
   if (!initialized) {
     w.dataLayer ??= [];
     w.gtag = function () {
@@ -145,7 +151,7 @@ export function trackAnalytics<K extends keyof AnalyticsEvents>(name: K, params:
       send_to: MEASUREMENT_ID,
       page_location: location,
       page_referrer: "",
-      page_title: titleFor[window.location.pathname as PublicPath],
+      page_title: publicTitle(window.location.pathname),
       ...safe,
     });
   } catch {
