@@ -9,7 +9,8 @@ import { GuidePhotoField } from "@/components/admin/guides/GuidePhotoPicker";
 import { BlockChooser, GuideBlockEditor, newGuideBlock } from "@/components/admin/guides/GuideBlockEditor";
 import { guideButton, guideIconButton, guideInput, guidePrimary, GuideSelect, TextField } from "@/components/admin/guides/GuideFields";
 import { GUIDE_LIMITS, type GuideDocument, type GuideBlockType, type GuideStatus, suggestedGuideSlug, validateGuideDocument } from "@/lib/admin/guide-validation";
-import AdminRouteSkeleton from "@/components/admin/AdminRouteSkeleton";
+import { GuideRowsSkeleton } from "@/components/admin/AdminRouteSkeleton";
+import revealStyles from "@/components/ui/skeleton/Skeleton.module.css";
 
 type GuideSummary = Pick<GuideDocument, "slug" | "title" | "excerpt" | "category" | "status"> & { id: string; published_at: string | null; updated_at: string };
 type GuideRow = GuideSummary & { blocks: GuideBlock[]; cover: GuideDocument["cover"]; sources: GuideDocument["sources"]; related_slugs: string[] };
@@ -264,8 +265,8 @@ export default function GuidesClient() {
       </div>
       {error && <p role="alert" className="bg-rose-50 text-rose-800 rounded-2xl p-3 text-sm">{error}</p>}
       <div className="flex-1 min-h-0 overflow-y-auto">
-        {loading ? <AdminRouteSkeleton route="guides"/> : loadError ? <div role="alert" className="bg-rose-50 rounded-3xl text-rose-800 p-4 space-y-2"><p>{loadError}</p><button type="button" className={guideButton} onClick={() => { setLoading(true); setRefresh(r => r + 1); }}><RefreshCw size={16}/> Retry</button></div> :
-          guides.length ? <div className="space-y-2">{guides.map(guide => <button key={guide.id} type="button" disabled={opening} onClick={() => openGuide(guide.id)}
+        {loading ? <GuideRowsSkeleton/> : loadError ? <div role="alert" className="bg-rose-50 rounded-3xl text-rose-800 p-4 space-y-2"><p>{loadError}</p><button type="button" className={guideButton} onClick={() => { setLoading(true); setRefresh(r => r + 1); }}><RefreshCw size={16}/> Retry</button></div> :
+          guides.length ? <div className={`space-y-2 ${revealStyles.reveal}`}>{guides.map(guide => <button key={guide.id} type="button" disabled={opening} onClick={() => openGuide(guide.id)}
             className="w-full rounded-3xl border border-badge-border p-4 sm:p-5 text-left hover:bg-badge-background flex gap-3 items-start justify-between focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:opacity-60">
             <div className="min-w-0 flex-1"><div className="flex flex-wrap gap-2 items-center"><StatusPill status={guide.status}/><span className="text-xs text-neutral-600">{guide.category || "Uncategorised"}</span></div><h2 className="text-lg md:text-xl font-medium mt-2 break-words">{guide.title}</h2><p className="text-sm text-neutral-600 break-words line-clamp-2 mt-1">{guide.excerpt || "No excerpt yet."}</p><p className="mt-2 text-xs text-neutral-600 break-all">Updated {displayDate(guide.updated_at)} IST • /{guide.slug}</p></div><ArrowRight size={20} className="shrink-0 mt-2"/></button>)}</div> :
           <div className="border-2 border-dashed border-badge-border rounded-3xl text-center p-8 flex flex-col items-center gap-2"><BookOpenText size={28} className="text-neutral-600"/><h2 className="text-xl font-medium">No guides match</h2><p className="text-sm text-neutral-600">Start a guide or change the search and filters.</p></div>}

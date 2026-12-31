@@ -30,3 +30,5 @@ export type Guide = {
   relatedSlugs?: string[];
   cover?: { src: string; alt: string };
 };
+
+export type GuideSummary = Omit<Guide, "blocks" | "sources" | "relatedSlugs">;
