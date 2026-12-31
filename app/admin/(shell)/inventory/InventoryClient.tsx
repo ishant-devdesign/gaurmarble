@@ -50,10 +50,11 @@ export default function InventoryClient() {
   const [entries, setEntries] = useState<InventoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [hasFetchedForQuery, setHasFetchedForQuery] = useState(false);
-  const [pageSize, setPageSize] = useState(10);
+  const pageSize = 10;
+  const [loadError, setLoadError] = useState("");
   const [totalPages, setTotalPages] = useState<number | null>(null);
 
-  const isEmptyResult = hasFetchedForQuery && entries.length === 0 && !loading;
+  const isEmptyResult = hasFetchedForQuery && entries.length === 0 && !loading && !loadError;
   const [searchInput, setSearchInput] = useState("");
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState<InventoryFilters>({
@@ -72,7 +73,7 @@ export default function InventoryClient() {
   });
 
   const requestIdRef = useRef(0);
-  const debounceRef = useRef<NodeJS.Timeout | null>(null);
+  const previousQuery = useRef(queryKey);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const filterButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -160,6 +161,7 @@ export default function InventoryClient() {
       const requestId = ++requestIdRef.current;
 
       setLoading(true);
+      setLoadError("");
 
       try {
         const { q, mode } = parseSearch();
@@ -186,6 +188,7 @@ export default function InventoryClient() {
         );
 
         const json = await res.json();
+        if (!res.ok) throw new Error("Unable to load catalogue. Please retry.");
 
         // 🚨 Ignore stale responses
         if (requestId !== requestIdRef.current) return;
@@ -194,8 +197,12 @@ export default function InventoryClient() {
         setHasFetchedForQuery(true);
 
         if (typeof json.totalCount === "number") {
-          setTotalPages(Math.ceil(json.totalCount / pageSize));
+          const pages = Math.max(1, Math.ceil(json.totalCount / pageSize));
+          setTotalPages(pages);
+          if (pageNumber > pages) { setPage(pages); updatePageInUrl(pages); }
         }
+      } catch {
+        if (requestId === requestIdRef.current) { setLoadError("Unable to load catalogue. Please retry."); setEntries([]); setTotalPages(null); }
       } finally {
         // Only stop loading if this is the latest request
         if (requestId === requestIdRef.current) {
@@ -207,26 +214,25 @@ export default function InventoryClient() {
   );
 
   useEffect(() => {
-    fetchPage(page);
-  }, [page, fetchPage]);
-
-  useEffect(() => {
-    if (debounceRef.current) {
-      clearTimeout(debounceRef.current);
-    }
-
-    debounceRef.current = setTimeout(() => {
-      setPage(1);
-      updatePageInUrl(1);
-      fetchPage(1);
-    }, 300);
-
-    return () => {
-      if (debounceRef.current) {
-        clearTimeout(debounceRef.current);
+    // New search/filter resets pagination before the one debounced fetch;
+    // invalidate in-flight results immediately to prevent stale counts.
+    const queryChanged = previousQuery.current !== queryKey;
+    previousQuery.current = queryKey;
+    ++requestIdRef.current;
+    if (queryChanged) {
+      setLoading(true);
+      setTotalPages(null);
+      setHasFetchedForQuery(false);
+      setEntries([]);
+      if (page !== 1) {
+        setPage(1);
+        updatePageInUrl(1);
+        return;
       }
-    };
-  }, [queryKey, fetchPage]);
+    }
+    const timeout = setTimeout(() => fetchPage(page), queryChanged ? 250 : 0);
+    return () => { clearTimeout(timeout); ++requestIdRef.current; };
+  }, [page, fetchPage, queryKey]);
 
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<InventoryEntry | null>(null);
@@ -242,13 +248,14 @@ export default function InventoryClient() {
   async function confirmDelete() {
     if (!deleteTarget) return;
 
-    await fetch("/api/admin/catalogue/delete", {
+    const res = await fetch("/api/admin/catalogue/delete", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ entryId: deleteTarget.id }),
     });
 
-    setEntries((prev) => prev.filter((e) => e.id !== deleteTarget.id));
+    if (!res.ok) { setLoadError("Unable to delete stone. Please retry."); return; }
+    await fetchPage(page);
 
     setShowDeleteDialog(false);
   }
@@ -542,7 +549,8 @@ export default function InventoryClient() {
         </div>
       </div>
 
-      {typeof totalPages === "number" && totalPages > 1 && (
+      {loadError && <div role="alert" className="p-3 flex gap-3 items-center">{loadError}<button onClick={() => fetchPage(page)} className="rounded-full border px-4 py-2">Retry</button></div>}
+      {!loading && typeof totalPages === "number" && totalPages > 1 && (
         <Pagination
           page={page}
           totalPages={totalPages}

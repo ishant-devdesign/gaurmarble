@@ -1,4 +1,6 @@
 // app/api/admin/messages/list/route.ts
+import { inboxViews, type InboxView } from "@/lib/admin/inbox";
+import { searchExpression, uuidPattern } from "@/lib/admin/inventory";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -16,13 +18,10 @@ export async function GET(req: Request) {
     const cursorCreatedAt = searchParams.get("cursorCreatedAt");
     const cursorId = searchParams.get("cursorId");
 
-    const view = (searchParams.get("view") ?? "inbox") as
-      | "inbox"
-      | "unread"
-      | "archived"
-      | "bin";
+    const view = (searchParams.get("view") ?? "inbox") as InboxView;
+    if (!inboxViews.includes(view)) return NextResponse.json({ error: "Invalid folder" }, { status: 400 });
 
-    const q = searchParams.get("q")?.trim() ?? "";
+    const q = (searchParams.get("q")?.trim() ?? "").slice(0,200);
 
     // base select
     let query = supabase
@@ -47,10 +46,11 @@ export async function GET(req: Request) {
       .limit(limit + 1);
 
     // composite cursor condition
-    if (cursorCreatedAt && cursorId) {
+    if (cursorCreatedAt && cursorId && uuidPattern.test(cursorId) && Number.isFinite(Date.parse(cursorCreatedAt))) {
+      const iso = new Date(cursorCreatedAt).toISOString();
       // created_at is the primary time cursor
       query = query.or(
-        `created_at.lt.${cursorCreatedAt},and(created_at.eq.${cursorCreatedAt},id.lt.${cursorId})`
+        `created_at.lt.${iso},and(created_at.eq.${iso},id.lt.${cursorId})`
       );
     }
 
@@ -58,7 +58,7 @@ export async function GET(req: Request) {
     if (q) {
       // search name/email/message
       query = query.or(
-        `name.ilike.%${q}%,email.ilike.%${q}%,message.ilike.%${q}%`
+        searchExpression(q,["name","email","message"])
       );
     }
 

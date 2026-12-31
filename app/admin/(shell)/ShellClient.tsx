@@ -1,10 +1,30 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "framer-motion";
 import Sidebar from "@/components/admin/Sidebar";
 import { createSupabaseClient } from "@/lib/supabase/client";
 
+function ContentTransition({ children, direction }: { children: React.ReactNode; direction: number }) {
+  const reduced = useReducedMotion();
+  const present = useIsPresent();
+  return <motion.div
+    inert={!present} aria-hidden={!present || undefined}
+    custom={direction}
+    variants={{
+      enter: (delta: number) => ({ opacity: reduced ? 1 : 0, y: reduced ? 0 : delta * 6, filter: reduced ? "none" : "blur(4px)" }),
+      center: { opacity: 1, y: 0, filter: "blur(0px)", transitionEnd: { filter: "none" } },
+      exit: (delta: number) => ({ opacity: reduced ? 1 : 0, y: reduced ? 0 : delta * -5, filter: reduced ? "none" : "blur(3px)", transition: {duration: reduced ? 0 : .10} }),
+    }}
+    initial={reduced ? false : "enter"}
+    animate="center"
+    exit="exit"
+    transition={{ duration: reduced ? 0 : .20, ease: "easeOut" }}
+    className="flex flex-col min-h-0 flex-1 h-full"
+  >{children}</motion.div>;
+}
+const adminRoutes = ["/admin/inventory","/admin/tags","/admin/messages","/admin/settings"];
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
 export default function ShellClient({
@@ -13,6 +33,13 @@ export default function ShellClient({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const currentIndex = adminRoutes.indexOf(pathname);
+  const navigation = useRef({ pathname, index: currentIndex, direction: 0 });
+  if (navigation.current.pathname !== pathname) {
+    navigation.current = { pathname, index: currentIndex, direction: Math.sign(currentIndex - navigation.current.index) };
+  }
+  const direction = navigation.current.direction;
   const supabase = createSupabaseClient();
 
   const lastActivityRef = useRef<number>(Date.now());
@@ -124,7 +151,7 @@ export default function ShellClient({
     <div className="flex flex-col lg:flex-row h-screen w-full overflow-hidden bg-background text-foreground p-3 gap-3">
       <Sidebar />
       <main className="flex-1 bg-card-background rounded-4xl flex flex-col p-3 h-[calc(100vh-200px)] lg:h-full">
-        {children}
+        <AnimatePresence mode="wait" initial={false} custom={direction}><ContentTransition key={pathname} direction={direction}>{children}</ContentTransition></AnimatePresence>
       </main>
     </div>
   );

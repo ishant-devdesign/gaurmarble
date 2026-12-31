@@ -1,0 +1,89 @@
+// Run after next build configured with loopback URL http://127.0.0.1:54321.
+// Synthetic account and settings only; no real email or database data.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+const id="550e8400-e29b-41d4-a716-446655440000", tag="550e8400-e29b-41d4-a716-446655440001";
+const email="admin@example.invalid";
+const user={id,aud:"authenticated",role:"authenticated",email,created_at:"2026-01-01T00:00:00Z",app_metadata:{},user_metadata:{}};
+const encode=value=>Buffer.from(JSON.stringify(value)).toString("base64url");
+const token=`${encode({alg:"HS256",typ:"JWT"})}.${encode({sub:id,email,exp:Math.floor(Date.now()/1000)+3600})}.dummy`;
+const cookie=`sb-127-auth-token=base64-${encode({access_token:token,refresh_token:"dummy",expires_in:3600,expires_at:Math.floor(Date.now()/1000)+3600,token_type:"bearer",user})}`;
+const settings={id,system_email:email,email_app_password:"fixture-secret",smtp_host:"smtp.zoho.in",smtp_port:587,smtp_secure:false,from_name:"Fixture",reply_to:null};
+const records=[];
+const message={id,name:"Fixture Customer",email:"customer@example.invalid",phone:"",message:"Fixture inquiry",created_at:"2026-12-30T00:00:00Z",status:"new",deleted_at:null,quote_items:[],notification_status:"failed"};
+const fixture=createServer(async(req,res)=>{
+ const url=new URL(req.url,"http://127.0.0.1:54321");
+ const send=(data,status=200,headers={})=>{res.writeHead(status,{"Content-Type":"application/json",...headers});res.end(JSON.stringify(data));};
+ if(url.pathname==="/auth/v1/user") return send(user);
+ if(url.pathname==="/rest/v1/admin_emails") return send({id});
+ if(url.pathname==="/rest/v1/system_settings"&&req.method==="GET"){
+   const fields=url.searchParams.get("select").split(",");
+   return send(Object.fromEntries(fields.map(field=>[field,settings[field]])));
+ }
+ if(url.pathname==="/rest/v1/system_settings"&&req.method==="PATCH"){
+   let raw="";for await(const chunk of req)raw+=chunk;
+   records.push({path:url.pathname,body:JSON.parse(raw)});
+   return send({},204);
+ }
+ if(url.pathname==="/rest/v1/catalogue_entries"){
+   records.push({path:url.pathname,params:Object.fromEntries(url.searchParams)});
+   return send([{id,serial_number:"1",name:"Granite",status:"published",entry_tags:[]}],206,{"Content-Range":"0-0/1"});
+ }
+ if(url.pathname==="/rest/v1/contact_messages"){
+   records.push({path:url.pathname,method:req.method,params:Object.fromEntries(url.searchParams)});
+   if(req.method==="HEAD"){res.writeHead(200,{"Content-Range":"0-0/0"});return res.end();}
+   if(req.method==="GET")return send([message],200);
+   if(req.method==="PATCH"){let raw="";for await(const chunk of req)raw+=chunk;Object.assign(message,JSON.parse(raw));return send([message],200);}
+   return send([{id}],200);
+ }
+ return send({error:"Fixture got unexpected request",path:url.pathname},404);
+});
+test("admin settings projection preserves password; tag count uses pre-pagination filter; delete only from bin", {timeout:45000},async()=>{
+ fixture.listen(54321,"127.0.0.1"); await once(fixture,"listening");
+ const app=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p","54322"],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54321",NEXT_PUBLIC_SUPABASE_ANON_KEY:"test-only",SUPABASE_SERVICE_ROLE_KEY:"test-only",NEXT_TELEMETRY_DISABLED:"1"},stdio:["ignore","pipe","pipe"]});
+ let logs="";app.stdout.on("data",x=>logs+=x);app.stderr.on("data",x=>logs+=x);
+ try {
+  for(let i=0;i<100;i++){try{if((await fetch("http://127.0.0.1:54322/")).ok)break;}catch{}await new Promise(r=>setTimeout(r,200));}
+  const api=async(path,body)=>{
+    const r=await fetch(`http://127.0.0.1:54322${path}`,{headers:{cookie,"Content-Type":"application/json"},...(body?{method:"POST",body:JSON.stringify(body)}:{})});
+    return [r.status,await r.json()];
+  };
+  const [status,data]=await api("/api/admin/settings/get"); assert.equal(status,200);assert.equal(data.settings.provider,"zoho");assert.ok(!("email_app_password" in data.settings));assert.equal(data.settings.system_email,email);
+  assert.equal((await api("/api/admin/settings/update",{...settings,email_app_password:"",provider:"zoho"}))[0],200);
+  const patch=records.find(row=>row.path==="/rest/v1/system_settings").body;assert.ok(!("provider" in patch));assert.ok(!("email_app_password" in patch));assert.equal(patch.smtp_host,settings.smtp_host);
+  const [catalogueStatus,catalogue]=await api(`/api/admin/catalogue/list?page=1&limit=10&tagIds=${tag}`);
+  assert.equal(catalogueStatus,200);assert.equal(catalogue.totalCount,1);
+  const cat=records.find(row=>row.path==="/rest/v1/catalogue_entries").params;
+  assert.ok(cat.select.includes("filter_tag_0:entry_tags!inner(tag_id)"));assert.equal(cat["filter_tag_0.tag_id"],`eq.${tag}`);
+  assert.equal((await api("/api/admin/messages/delete-permanent",{ids:[id]}))[0],200);
+  const remove=records.find(row=>row.method==="DELETE");assert.equal(remove.params.deleted_at,"not.is.null");
+  if(process.env.GAUR_PLAYWRIGHT_MODULE){
+    const {chromium}=await import(process.env.GAUR_PLAYWRIGHT_MODULE);
+    const browser=await chromium.launch({executablePath:"/usr/bin/chromium",headless:true,args:["--no-sandbox"]});
+    try{
+      const context=await browser.newContext({viewport:{width:1280,height:820},reducedMotion:"reduce"});
+      await context.addCookies([{name:"sb-127-auth-token",value:cookie.split("=").slice(1).join("="),domain:"127.0.0.1",path:"/"}]);
+      await context.route("**/*",route=>route.request().url().startsWith("http://127.0.0.1:")?route.continue():route.abort());
+      const page=await context.newPage();
+      await page.goto("http://127.0.0.1:54322/admin/messages");
+      await page.getByRole("heading",{name:"Inquiries",exact:true}).waitFor();
+      await page.getByText("Fixture Customer",{exact:true}).waitFor();
+      await page.getByRole("checkbox",{name:"Select inquiry from Fixture Customer"}).check();
+      await page.getByText("1 selected",{exact:true}).waitFor();
+      await page.getByRole("button",{name:"Clear",exact:true}).click();
+      await page.getByRole("button",{name:/Fixture Customer/}).click();
+      await page.getByRole("heading",{name:"Fixture Customer"}).waitFor();
+      await page.getByText("Fixture inquiry",{exact:true}).waitFor();
+      await page.locator("aside").first().evaluate(el=>el.dataset.persistentTest="yes");
+      await page.locator("aside").first().getByRole("button",{name:"Settings",exact:true}).click();
+      await page.getByText("New Email App Password (leave blank to keep existing)").waitFor();
+      assert.equal(await page.locator("aside").first().getAttribute("data-persistent-test"),"yes");
+      await page.locator("aside").first().getByRole("button",{name:"Messages",exact:true}).click();
+      await page.getByRole("heading",{name:"Inquiries",exact:true}).waitFor();
+    }finally{await browser.close();}
+  }
+ } catch(err){throw new Error(`Fixture failed: ${err.message}\n${logs}`);} finally{app.kill("SIGTERM");fixture.close();}
+});
