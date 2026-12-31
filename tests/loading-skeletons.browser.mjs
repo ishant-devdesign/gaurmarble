@@ -109,33 +109,6 @@ test("destination skeletons, always-mounted pagination, prefetched request dedup
   assert.ok(cardMetrics.every(c=>Math.abs(c.height-cardMetrics[0].height)<1),"all multi-column admin cards share a common height");
   assert.ok(cardMetrics.every(c=>Math.abs(c.footerInset-cardMetrics[0].footerInset)<1),"admin card actions anchor at bottom");
 
-  await page.setViewportSize({width:390,height:844});
-  const toolbar=page.locator("[data-inventory-toolbar]");
-  const toolbarBox=await toolbar.boundingBox();
-  const searchBox=await toolbar.getByRole("textbox",{name:"Search stones by serial number or text"}).boundingBox();
-  const filterBox=await toolbar.getByRole("button",{name:"Filter",exact:true}).boundingBox();
-  const newBox=await toolbar.getByRole("button",{name:"New entry",exact:true}).boundingBox();
-  assert.ok(toolbarBox.height<=56,"mobile inventory toolbar stays a single compact row");
-  assert.ok(searchBox.width>filterBox.width&&searchBox.width>newBox.width,"search occupies most of the toolbar");
-  assert.ok(filterBox.width>=44&&filterBox.height>=44&&newBox.height>=44,"mobile inventory actions remain easy to tap");
-  await toolbar.getByRole("button",{name:"Filter",exact:true}).click();
-  await toolbar.getByRole("button",{name:"Apply",exact:true}).waitFor();
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"filter opens without horizontal overflow");
-  await toolbar.getByRole("button",{name:"Filter",exact:true}).click();
-  const mobilePager=page.getByRole("navigation",{name:"Catalogue pagination"});
-  await mobilePager.waitFor();
-  const mobileBox=await mobilePager.boundingBox();
-  assert.ok(mobileBox.height<=60&&mobileBox.x+mobileBox.width<=390,"phone pagination is a compact single row");
-  const mobileJump=mobilePager.getByRole("button",{name:/Jump to page/});
-  await mobileJump.click();
-  await mobilePager.getByRole("textbox",{name:"Go to page"}).waitFor();
-  assert.ok((await mobilePager.boundingBox()).height>mobileBox.height,"page jump expands on demand");
-  await mobileJump.click();
-  assert.ok((await mobilePager.boundingBox()).height<=60);
-  for(const name of ["Previous page","Next page"]){
-    const box=await mobilePager.getByRole("button",{name,exact:true}).boundingBox();assert.ok(box.width>=44&&box.height>=44,"mobile touch targets remain comfortable");
-  }
-  await page.setViewportSize({width:1536,height:900});
   const aside=page.locator("aside").first();
   await aside.evaluate(el=>el.dataset.skeletonTest="persistent");
   const sidebar=await aside.boundingBox();
@@ -164,6 +137,34 @@ test("destination skeletons, always-mounted pagination, prefetched request dedup
   await page.waitForTimeout(100);
   const evidence={page2Network:countPage(10),page3Network:countPage(20),uncachedDelay,cacheDelay};
   console.log("Pagination evidence",JSON.stringify(evidence));
+  await page.setViewportSize({width:390,height:844});
+  const toolbar=page.locator("[data-inventory-toolbar]");
+  const toolbarBox=await toolbar.boundingBox();
+  const searchBox=await toolbar.getByRole("textbox",{name:"Search stones by serial number or text"}).boundingBox();
+  const filterBox=await toolbar.getByRole("button",{name:"Filter",exact:true}).boundingBox();
+  const newBox=await toolbar.getByRole("button",{name:"New entry",exact:true}).boundingBox();
+  assert.ok(toolbarBox.height<=56,"mobile inventory toolbar stays a single compact row");
+  assert.ok(searchBox.width>filterBox.width&&searchBox.width>newBox.width,"search occupies most of the toolbar");
+  assert.ok(filterBox.width>=44&&filterBox.height>=44&&newBox.height>=44,"mobile inventory actions remain easy to tap");
+  await toolbar.getByRole("button",{name:"Filter",exact:true}).click();
+  await toolbar.getByRole("button",{name:"Apply",exact:true}).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),"filter opens without horizontal overflow");
+  await toolbar.getByRole("button",{name:"Filter",exact:true}).click();
+  const mobilePager=page.getByRole("navigation",{name:"Catalogue pagination"});
+  await mobilePager.waitFor();
+  const mobileBox=await mobilePager.boundingBox();
+  assert.ok(mobileBox.height<=60&&mobileBox.x+mobileBox.width<=390,"phone pagination is a compact single row");
+  const mobileJump=mobilePager.getByRole("button",{name:/Jump to page/});
+  await mobileJump.click();
+  await mobilePager.getByRole("textbox",{name:"Go to page"}).waitFor();
+  assert.ok((await mobilePager.boundingBox()).height>mobileBox.height,"page jump expands on demand");
+  await mobileJump.click();
+  assert.ok((await mobilePager.boundingBox()).height<=60);
+  for(const name of ["Previous page","Next page"]){
+    const box=await mobilePager.getByRole("button",{name,exact:true}).boundingBox();assert.ok(box.width>=44&&box.height>=44,"mobile touch targets remain comfortable");
+  }
+  await page.setViewportSize({width:1536,height:900});
+  await page.waitForTimeout(200);
   async function go(label,route,ready){
     await aside.getByRole("button",{name:label,exact:true}).click();
     const skeleton=page.locator(`[data-route-skeleton="${route}"]`).first();
