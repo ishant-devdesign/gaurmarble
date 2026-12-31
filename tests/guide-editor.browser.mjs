@@ -84,12 +84,14 @@ test("guide studio phone flow: real protected API, native blocks, preview, expli
     assert.equal(await page.getByLabel("URL slug",{exact:true}).inputValue(),"fixture-stone-guide");
     await page.getByLabel("Excerpt",{exact:true}).fill("A useful guide");
     await page.getByLabel("Category",{exact:true}).fill("Material selection");
+    console.log("Guide fields and generated slug ready");
     await page.getByLabel("Paragraph",{exact:true}).fill("Local fixture article, no production data.");
     const select=page.getByLabel("Block type",{exact:true});
     await select.selectOption("checklist");
     await page.getByRole("button",{name:"Add block",exact:true}).click();
     await page.getByLabel("Checklist item 1",{exact:true}).fill("Check the slab");
     await page.getByRole("button",{name:"Move block 2 up",exact:true}).click();
+    console.log("Block added and reordered");
     await page.getByRole("button",{name:"Add cover",exact:true}).click();
     await page.getByRole("button",{name:"Choose cover",exact:true}).click();
     const media=page.getByRole("dialog",{name:"Choose an approved photo"});
@@ -102,6 +104,7 @@ test("guide studio phone flow: real protected API, native blocks, preview, expli
     assert.equal(uploadRequests,1);
     await media.getByRole("button",{name:"Dark stone",exact:true}).click();
     await media.waitFor({state:"hidden"});
+    console.log("Media consent and failure verified");
     await page.getByRole("button",{name:"Preview",exact:true}).click();
     await page.getByText("Private preview",{exact:true}).waitFor();
     await page.getByRole("heading",{name:"Fixture Stone Guide",exact:true}).waitFor();
@@ -112,6 +115,7 @@ test("guide studio phone flow: real protected API, native blocks, preview, expli
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),true);
     await page.getByRole("button",{name:"Save draft",exact:true}).click();
     await page.getByText("Draft saved. It is not public.",{exact:true}).waitFor();
+    console.log("Draft saved from phone preview");
     assert.equal(saved.status,"draft");
     assert.equal(saved.blocks[0].type,"checklist");
     assert.equal(saved.cover.src,"/legacy-dark-marble.webp");
@@ -119,6 +123,7 @@ test("guide studio phone flow: real protected API, native blocks, preview, expli
     const publish=page.getByRole("dialog",{name:"Publish this guide?"});
     await publish.waitFor();await publish.getByRole("button",{name:"Confirm",exact:true}).click();
     await page.getByText("Guide published. Changes are live.",{exact:true}).waitFor();
+    console.log("Explicit publish verified");
     assert.equal(saved.status,"published");
     assert.equal(await page.getByRole("link",{name:"View live"}).getAttribute("href"),"/guides/fixture-stone-guide");
     await page.getByRole("button",{name:"Write",exact:true}).click();
