@@ -27,7 +27,7 @@ type Props = {
 
 export default function PublicEntryPreview({ entry, shortlisted, onShortlist }: Props) {
   return (
-    <article data-public-stone className="flex flex-col h-full min-w-0 bg-card-background text-foreground p-2 rounded-4xl w-full">
+    <article data-public-stone className="flex flex-1 flex-col self-stretch min-w-0 bg-card-background text-foreground p-2 rounded-4xl w-full">
       {/* Image */}
       <div className="relative shrink-0 aspect-square overflow-hidden rounded-3xl bg-gray-100">
         {entry.image_url ? (
@@ -50,7 +50,7 @@ export default function PublicEntryPreview({ entry, shortlisted, onShortlist }: 
         </span>
       </div>
 
-      <div className="flex flex-1 flex-col gap-2 p-1 pt-3">
+      <div className="flex flex-1 min-w-0 flex-col gap-2 p-1 pt-3">
         <h2 className="font-semibold text-2xl break-words"><Link href={stonePath(entry.id)} className="hover:underline focus-visible:underline">{entry.name}</Link></h2>
 
         {entry.description && (
@@ -111,7 +111,7 @@ export default function PublicEntryPreview({ entry, shortlisted, onShortlist }: 
           </div>
         )}
         <Link href={stonePath(entry.id)} className="mt-1 w-fit text-sm font-medium underline underline-offset-4" aria-label={`View details for ${entry.name}`}>View stone details</Link>
-        {onShortlist && <div className="mt-auto pt-3"><button type="button" aria-pressed={!!shortlisted} onClick={onShortlist} className={`flex w-fit items-center gap-2 rounded-full px-4 py-2.5 border text-sm font-medium motion-safe:transition-all focus-visible:ring-2 focus-visible:ring-accent ${shortlisted?"bg-black text-white border-black":"border-badge-border bg-background hover:bg-black hover:text-white"}`}>{shortlisted?<Check size={17}/>:<Plus size={17}/>} {shortlisted ? "Remove from shortlist" : "Add to shortlist"}</button></div>}
+        {onShortlist && <div className="mt-auto flex justify-start pt-3"><button type="button" aria-pressed={!!shortlisted} onClick={onShortlist} className={`flex w-fit items-center gap-2 rounded-full px-4 py-2.5 border text-sm font-medium motion-safe:transition-all focus-visible:ring-2 focus-visible:ring-accent ${shortlisted?"bg-black text-white border-black":"border-badge-border bg-background hover:bg-black hover:text-white"}`}>{shortlisted?<Check size={17}/>:<Plus size={17}/>} {shortlisted ? "Remove from shortlist" : "Add to shortlist"}</button></div>}
       </div>
     </article>
   );

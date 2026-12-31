@@ -31,11 +31,51 @@ test("equal public cards, photo-flight, persisted shortlist drawer and authentic
   const consent=p.getByRole("button",{name:"Necessary only"});await consent.waitFor({timeout:10000});await consent.click();
   const cards=p.locator("[data-public-stone]");await cards.nth(2).waitFor();
   await cards.first().scrollIntoViewIfNeeded();await p.waitForTimeout(450);
-  const rects=await cards.evaluateAll(elements=>elements.map(e=>({height:e.getBoundingClientRect().height,buttonBottom:e.querySelector("button").getBoundingClientRect().bottom})));
-  assert.ok(rects.every(r=>Math.abs(r.height-rects[0].height)<1),"row heights equal");
+  const rects=await cards.evaluateAll(elements=>elements.map(e=>({height:e.getBoundingClientRect().height,buttonBottom:e.querySelector("button").getBoundingClientRect().bottom,buttonLeft:e.querySelector("button").getBoundingClientRect().left,left:e.getBoundingClientRect().left})));
+  assert.ok(rects.every(r=>Math.abs(r.height-rects[0].height)<1),"row heights equal despite descriptions of very different length");
   assert.ok(rects.every(r=>Math.abs(r.buttonBottom-rects[0].buttonBottom)<1),"shortlist actions bottom aligned");
-  await cards.first().getByRole("button",{name:"Add to shortlist"}).click();
-  await p.locator("[data-shortlist-flight]").waitFor();await p.locator("[data-shortlist-flight]").waitFor({state:"detached"});
+  assert.ok(rects.every(r=>Math.abs((r.buttonLeft-r.left)-(rects[0].buttonLeft-rects[0].left))<1),"bottom actions left aligned");
+  const add=cards.first().getByRole("button",{name:"Add to shortlist"});
+  await add.scrollIntoViewIfNeeded();
+  await p.evaluate(()=>{
+    const rect=e=>{const b=e.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2,w:b.width,h:b.height};};
+    window.flightEvidence={frames:[],pulse:false};
+    document.addEventListener("click",event=>{
+      const card=event.target.closest("[data-public-stone]");
+      if(!card||!event.target.closest("button"))return;
+      window.flightEvidence.source=rect(card.querySelector("img"));
+    },{capture:true,once:true});
+    const observer=new MutationObserver(()=>{
+      const artwork=document.querySelector("[data-shortlist-flight]");
+      if(!artwork)return;
+      observer.disconnect();
+      function collect(){
+        const a=document.querySelector("[data-shortlist-flight]"),target=document.getElementById("stone-shortlist-trigger");
+        if(a){
+          window.flightEvidence.frames.push({...rect(a),opacity:Number(getComputedStyle(a).opacity),arrived:a.hasAttribute("data-shortlist-flight-arrived"),target:rect(target)});
+          requestAnimationFrame(collect);
+        }else{
+          window.flightEvidence.pulse=target.getAnimations().some(animation=>animation.effect?.getKeyframes().some(key=>key.boxShadow));
+        }
+      }
+      collect();
+    });observer.observe(document.body,{childList:true});
+  });
+  await add.click();
+  await p.locator("[data-shortlist-flight]").waitFor();
+  await p.locator("[data-shortlist-flight-arrived]").waitFor();
+  await p.locator("[data-shortlist-flight]").waitFor({state:"detached"});
+  await p.waitForFunction(()=>window.flightEvidence.pulse);
+  const flight=await p.evaluate(()=>window.flightEvidence);
+  const start=flight.frames[0],end=flight.frames.find(frame=>frame.arrived);
+  assert.ok(flight.frames.length>5,"visible flight spans multiple frames");
+  assert.ok(Math.hypot(start.x-flight.source.x,start.y-flight.source.y)<4,"flight starts at actual card image");
+  assert.ok(Math.abs(start.w-flight.source.w)<4&&Math.abs(start.h-flight.source.h)<4,"whole initial image is preserved");
+  assert.ok(flight.frames.every(frame=>frame.opacity>.95),"image stays visible until arrival");
+  assert.ok(end&&Math.hypot(end.x-end.target.x,end.y-end.target.y)<2,"image arrives at exact current floating button centre");
+  assert.ok(end.w>=20&&end.h>=20,"arrival is visible rather than a tiny disappearing dot");
+  assert.ok(flight.frames.some(frame=>{const dx=end.x-start.x,dy=end.y-start.y;const lineY=start.y+(frame.x-start.x)*dy/(dx||1);return Math.abs(frame.y-lineY)>15;}),"flight follows an arc instead of a straight translate");
+  assert.ok(flight.pulse,"arrival triggers a payoff pulse");
   await cards.nth(1).getByRole("button",{name:"Add to shortlist"}).click();
   const trigger=p.getByRole("button",{name:"Open stone shortlist, 2 selected"});await trigger.waitFor();
   const shortlistY=(await trigger.boundingBox()).y;const top=p.getByRole("button",{name:"Scroll to top"});await top.waitFor();assert.ok(shortlistY<(await top.boundingBox()).y);
