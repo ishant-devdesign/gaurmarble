@@ -32,6 +32,7 @@ const emptyText: Record<InboxView,string> = {inbox:"No inquiries yet. New websit
 
 export default function MessagesClient() {
   const showAlert=useAlert();
+  const alertRef=useRef(showAlert);alertRef.current=showAlert;
   const [view,setView]=useState<InboxView>("inbox");
   const [search,setSearch]=useState("");
   const [rows,setRows]=useState<Message[]>([]);
@@ -94,6 +95,18 @@ export default function MessagesClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[view,search,revision]);
 
+  // A push notification points to the specific inquiry, not just the newest page.
+  useEffect(()=>{
+    const id=new URLSearchParams(window.location.search).get("inquiry");
+    if(!id)return;
+    const abort=new AbortController();
+    void fetch("/api/admin/messages/detail?requestId="+encodeURIComponent(id),{cache:"no-store",signal:abort.signal})
+      .then(async res=>{if(!res.ok)throw new Error("This inquiry is no longer available.");return res.json();})
+      .then(result=>{if(result.entry&&!abort.signal.aborted)setDetail(result.entry);})
+      .catch(err=>{if(!abort.signal.aborted)alertRef.current(err.message,"error");});
+    return()=>abort.abort();
+  },[]);
+
   // On authenticated realtime changes, reflect rows by current view and trigger count refresh.
   const realtimeRef=useRef({view,search});
   realtimeRef.current={view,search};
@@ -135,7 +148,7 @@ export default function MessagesClient() {
   function changeView(next:InboxView){setView(next);setDetail(null);setSelected(new Set());}
   function changeSearch(next:string){setSearch(next);setDetail(null);setSelected(new Set());}
   function toggle(id:string){setSelected(previous=>{const next=new Set(previous);if(next.has(id))next.delete(id);else if(next.size<100)next.add(id);return next;});}
-  function closeDetail(){setDetail(null);opener.current?.focus();}
+  function closeDetail(){setDetail(null);if(new URLSearchParams(window.location.search).has("inquiry"))window.history.replaceState(window.history.state,"",window.location.pathname);opener.current?.focus();}
   async function markOrMutate(action:InboxAction, ids:string[], quiet=false){
     if(actionLock.current||!ids.length)return;
     actionLock.current=true;setBusy(true);

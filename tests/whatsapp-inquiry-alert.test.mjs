@@ -76,12 +76,9 @@ test("durable claim allows exactly one attempt; even a lost status update or pro
   assert.equal(await notifyStoredInquiryByWhatsApp({...options,ledger:lost,send:async()=>"accepted"}),"accepted");
   assert.equal(await notifyStoredInquiryByWhatsApp({...options,ledger:lost,send:async()=>{throw Error("already sent");}}),"skipped");
 });
-test("API invokes WhatsApp only after committed contact insertion, and retries return before it",async()=>{
+test("Paid automatic WhatsApp sender is intentionally not called from the inquiry route",async()=>{
   const source=await readFile(new URL("../app/api/contact/route.ts",import.meta.url),"utf8");
-  const start=source.indexOf("const whatsappAlert=notifyStoredInquiryByWhatsApp(");
-  assert.ok(start>source.indexOf("if (insertError)"));
-  assert.ok(start>source.indexOf("duplicate: true"));
-  assert.ok(source.indexOf("await whatsappAlert;")>source.indexOf("notificationStatus = result.notification_status"));
+  assert.ok(!source.includes("notifyStoredInquiryByWhatsApp"));
 });
 
 // Local disposable PostgreSQL only; this is never a production connection.
