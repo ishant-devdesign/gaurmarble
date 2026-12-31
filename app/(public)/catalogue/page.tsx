@@ -33,7 +33,7 @@ export default async function CataloguePage({searchParams}:Props) {
           </div>
         }
       >
-        <PublicCatalogueClient initialPage={initialPage} preselect={preselect} />
+        <PublicCatalogueClient initialPage={initialPage} preselect={preselect} preselectRequested={typeof query.stone==="string"} />
       </Suspense>
 
       <LegacyCTA />

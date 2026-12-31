@@ -4,12 +4,12 @@ import { createPortal } from "react-dom";
 import { ShoppingBag, X, ArrowRight, ArrowLeft, Check, ImageOff } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import ContactForm from "../home/ContactForm";
-import type { RequestedItem } from "@/lib/inquiry/validation";
+import { MAX_QUOTE_ITEMS, type RequestedItem } from "@/lib/inquiry/validation";
 
 export type ShortlistItem = RequestedItem & { name: string; serial_number: string; image_url?: string | null; details?: string[] };
 export const SHORTLIST_TRIGGER_ID="stone-shortlist-trigger";
 
-export default function QuoteShortlist({ items, setItems, openOnMount=false }: { items: ShortlistItem[]; setItems: (items: ShortlistItem[]) => void; openOnMount?:boolean }) {
+export default function QuoteShortlist({ items, setItems, openOnMount=false,requestedItem=null,selectionWarning="",onDismissRequest,onAddRequested }: { items: ShortlistItem[]; setItems: (items: ShortlistItem[]) => void; openOnMount?:boolean;requestedItem?:ShortlistItem|null;selectionWarning?:string;onDismissRequest?:()=>void;onAddRequested?:()=>void }) {
   const [mounted,setMounted]=useState(false);
   const [open,setOpen]=useState(false);
   const [closing,setClosing]=useState(false);
@@ -62,6 +62,8 @@ export default function QuoteShortlist({ items, setItems, openOnMount=false }: {
           <button type="button" onClick={dismiss} disabled={submitting} aria-label="Close shortlist" className="rounded-full p-3 bg-background hover:bg-black hover:text-white focus-visible:ring-2 focus-visible:ring-accent"><X size={20}/></button>
         </header>
         <div ref={scroll} className="overflow-y-auto min-h-0 flex-1 p-4">
+          {step==="list"&&selectionWarning&&<div role="alert" className="mb-3 rounded-2xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">{selectionWarning}<button type="button" onClick={onDismissRequest} className="block mt-2 underline">Dismiss</button></div>}
+          {step==="list"&&requestedItem&&<div role="alert" className="mb-3 rounded-2xl bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900"><p><strong>{requestedItem.name}</strong> has not been added. {items.length>=MAX_QUOTE_ITEMS?"Your shortlist is full. Remove one stone first.":"You now have room to add this stone."}</p><div className="flex flex-wrap gap-2 mt-3"><button type="button" disabled={items.length>=MAX_QUOTE_ITEMS} onClick={onAddRequested} className="rounded-full px-4 py-2 bg-black text-white disabled:opacity-40">Add requested stone</button><button type="button" onClick={onDismissRequest} className="rounded-full px-3 py-2 border border-amber-300">Keep existing selection</button></div></div>}
           <AnimatePresence mode="wait" initial={false}>
             <motion.div key={step} initial={reduced?false:{opacity:0,y:8,filter:"blur(3px)"}} animate={{opacity:1,y:0,filter:"blur(0px)"}} exit={reduced?{}:{opacity:0,y:-5,filter:"blur(3px)"}} transition={{duration:reduced?0:.18}} className="space-y-3">
               {step==="success"?<div role="status" className="flex flex-col items-center text-center gap-4 p-6">
@@ -80,7 +82,7 @@ export default function QuoteShortlist({ items, setItems, openOnMount=false }: {
             </motion.div>
           </AnimatePresence>
         </div>
-        {step==="list"&&items.length>0&&<footer className="p-4 border-t border-input-border shrink-0 space-y-2"><p className="text-xs text-neutral-600">One inquiry for all selected stones. No payment required.</p><button type="button" onClick={()=>setStep("form")} className="w-full rounded-full bg-black text-white py-4 px-5 flex items-center justify-between font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-accent">Send Inquiry <ArrowRight size={20}/></button></footer>}
+        {step==="list"&&items.length>0&&<footer className="p-4 border-t border-input-border shrink-0 space-y-2"><p className="text-xs text-neutral-600">One inquiry for all selected stones. No payment required.</p><button type="button" disabled={!!requestedItem} onClick={()=>setStep("form")} className="w-full disabled:opacity-40 rounded-full bg-black text-white py-4 px-5 flex items-center justify-between font-medium hover:bg-accent focus-visible:ring-2 focus-visible:ring-accent">Send Inquiry <ArrowRight size={20}/></button></footer>}
       </motion.section>}
     </dialog>
   </>,document.body);
