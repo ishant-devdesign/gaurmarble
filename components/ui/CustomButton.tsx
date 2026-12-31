@@ -3,6 +3,7 @@
 type ArrowSwapButtonProps = {
   children: string;
   onClick?: () => void;
+  type?: "button" | "submit" | "reset";
   disabled?: boolean;
   className?: string;
 };
@@ -10,11 +11,13 @@ type ArrowSwapButtonProps = {
 export default function CustomButton({
   children,
   onClick,
+  type,
   disabled,
   className = "",
 }: ArrowSwapButtonProps) {
   return (
     <button
+      type={type}
       onClick={onClick}
       disabled={disabled}
       className={`
