@@ -14,7 +14,7 @@ test("guide list skeleton and related cards stream on delayed reads; correct 404
   const url=new URL(req.url,"http://127.0.0.1");
   res.setHeader("Content-Type","application/json");
   if(url.pathname!=="/rest/v1/guides"||url.searchParams.get("status")!=="eq.published"){res.statusCode=404;return res.end("{}");}
-  const slug=url.searchParams.get("slug");queries.push(slug);await wait(slug?.startsWith("eq.")?900:1600);
+  const slug=url.searchParams.get("slug");queries.push(slug);await wait(slug?.startsWith("eq.")?900:3200);
   if(unavailable&&!slug){res.statusCode=503;return res.end('{"message":"Fixture failure"}');}
   if(unavailable&&slug?.startsWith("in.")){res.statusCode=503;return res.end('{"message":"Related fixture failure"}');}
   const fields=url.searchParams.get("select").split(",");
@@ -33,12 +33,26 @@ test("guide list skeleton and related cards stream on delayed reads; correct 404
    const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:preferences});
    await context.route("**/*",route=>route.request().url().startsWith("http://127.0.0.1:")?route.continue():route.abort());
    const page=await context.newPage();
+   // Capture the actual streamed skeleton whenever it appears, before a fast
+   // hydration/reveal can detach it between consecutive locator operations.
+   await page.addInitScript(()=>{
+    const capture=()=>{
+     const grid=document.querySelector('[data-skeleton="guide-grid"]');
+     const shimmer=grid?.querySelector("span[aria-hidden=true]");
+     if(grid&&shimmer&&grid.getBoundingClientRect().height>0){
+      window.guideSkeletonEvidence={busy:grid.getAttribute("aria-busy"),spinner:!!grid.querySelector(".animate-spin"),animation:getComputedStyle(shimmer).animationName};
+     }
+    };
+    new MutationObserver(()=>requestAnimationFrame(capture)).observe(document,{subtree:true,childList:true});
+    document.addEventListener("DOMContentLoaded",capture);
+   });
    await page.goto(base+"/guides",{waitUntil:"commit"});
    const skeleton=page.locator('[data-skeleton="guide-grid"]');
-   await skeleton.waitFor({timeout:8000});
-   assert.equal(await skeleton.getAttribute("aria-busy"),"true");
-   assert.equal(await skeleton.locator(".animate-spin").count(),0);
-   if(preferences==="reduce")assert.equal(await skeleton.locator("span[aria-hidden=true]").first().evaluate(el=>getComputedStyle(el).animationName),"none");
+   await page.waitForFunction(()=>window.guideSkeletonEvidence,{},{timeout:8000});
+   const evidence=await page.evaluate(()=>window.guideSkeletonEvidence);
+   assert.equal(evidence.busy,"true");
+   assert.equal(evidence.spinner,false);
+   if(preferences==="reduce")assert.equal(evidence.animation,"none");
    await page.getByRole("heading",{name:"Before you choose stone."}).waitFor();
    await page.getByRole("heading",{name:guides[0].title,exact:true}).waitFor();
    await skeleton.waitFor({state:"detached"});
