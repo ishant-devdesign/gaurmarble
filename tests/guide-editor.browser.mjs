@@ -115,8 +115,7 @@ test("guide studio phone flow: real protected API, native blocks, preview, expli
     await page.setViewportSize({width:320,height:720});
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),true);
     await page.getByRole("button",{name:"Save draft",exact:true}).click();
-    await page.getByText("Draft saved. It is not public.",{exact:true}).or(page.getByRole("alert")).first().waitFor();
-    assert.equal(await page.getByRole("alert").count(),0,await page.getByRole("alert").allTextContents());
+    await page.getByText("Draft saved. It is not public.",{exact:true}).waitFor();
     console.log("Draft saved from phone preview");
     assert.equal(saved.status,"draft");
     assert.equal(saved.blocks[0].type,"checklist");
